@@ -5,61 +5,61 @@ Cloud Run builds the image remotely, so Docker is not needed locally — only th
 
 ## One-time setup
 
+1. Install the CLI: `brew update && brew install --cask gcloud-cli`
+2. In the [Cloud console](https://console.cloud.google.com), create a project and
+   link a billing account to it.
+3. Under Billing, then Budgets & alerts, add a small budget (for example $5).
+   An alert emails you. It does not stop spending.
+4. Log in and enable the services:
+
 ```bash
 gcloud auth login
 gcloud config set project <YOUR_PROJECT_ID>
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
 ```
 
 ## Deploy
 
-```bash
-python deploy/prepare_deploy.py        # assembles deploy/bundle/ (~56 MB)
-cd deploy/bundle
+From the repo root, with the address of the Vercel site:
 
-gcloud run deploy dormdeals \
-  --source . \
-  --region us-central1 \
-  --allow-unauthenticated \
-  --memory 2Gi \
-  --cpu 2 \
-  --concurrency 8 \
-  --timeout 120 \
-  --max-instances 3 \
-  --set-env-vars "JWT_SECRET_KEY=$(openssl rand -hex 32)"
+```bash
+VERCEL_ORIGIN=https://<your-site>.vercel.app deploy/deploy.sh
 ```
 
-The command prints a `https://dormdeals-*.run.app` URL when it finishes. First
-build takes 5–10 minutes; later deploys are faster.
+The script needs `backend/data/` to hold the SigLIP index, its id map and
+`dorm_deals.slim.db` (`python deploy/slim_db.py` makes the last one). It prints a
+`https://dormdeals-*.run.app` URL. Put that URL in `BACKEND_URL` in
+`frontend/js/config.js`, and in a GitHub repository variable named `BACKEND_URL`
+for the daily health check.
+
+Each deploy sets a new `JWT_SECRET_KEY`, which logs everyone out.
 
 ## Why those flags
 
 | flag | reason |
 |---|---|
-| `--memory 2Gi` | SigLIP weights plus torch need well over the 512 MiB default; the container OOMs without this |
+| `--memory 2Gi` | room for torch and the SigLIP weights |
 | `--cpu 2` | inference is CPU-bound, and `main.py` pins one thread per request |
-| `--concurrency 8` | the default of 80 would queue 80 CPU-bound inferences onto 2 cores. The latency benchmark measured p95 climbing steeply past 8 concurrent |
-| `--timeout 120` | cold starts load a 44 MB index and the model |
-| `--max-instances 3` | caps spend if the URL ever gets traffic |
-| `JWT_SECRET_KEY` | `auth.py` raises on import without it, so the container never starts |
-
-For a real secret rather than an env var, use Secret Manager:
-
-```bash
-echo -n "$(openssl rand -hex 32)" | gcloud secrets create jwt-secret --data-file=-
-gcloud run services update dormdeals --region us-central1 \
-  --set-secrets "JWT_SECRET_KEY=jwt-secret:latest"
-```
+| `--concurrency 8` | the default of 80 would queue 80 CPU-bound inferences onto 2 cores |
+| `--timeout 120` | leaves time for a cold start |
+| `--max-instances 1` | enough for a demo, and caps spend |
 
 ## Cost
 
-The free tier covers 2M requests, 360k GiB-seconds and 180k vCPU-seconds per
-month. With `--max-instances 3` and scale-to-zero, an idle portfolio demo costs
-nothing; the billing account exists only to enable the service.
+Prices read from the [Cloud Run pricing page](https://cloud.google.com/run/pricing)
+on 2026-12-22, for us-central1 with request-based billing. Check them again
+before relying on them.
 
-Scale-to-zero means the first request after an idle period pays a cold start —
-roughly 20–30 seconds while the model loads. Setting `--min-instances 1` removes
-that but runs an instance continuously, which does cost money.
+- Free each month: 180,000 vCPU-seconds, 360,000 GiB-seconds and 2 million
+  requests. At 2 vCPU and 2 GiB that is about 25 hours of active instance time.
+- After that: about $0.19 per active instance hour.
+- One instance busy all month would be about $135.
+- Image storage is billed by Artifact Registry above 0.5 GiB. Delete old images
+  to keep it small.
+
+Scale-to-zero means the first request after an idle period is slow. Measure it
+with `python backend/src/scripts/measure_cold_start.py <URL>`; results go in
+`results/cold_start.md`.
 
 ## Checks after deploying
 

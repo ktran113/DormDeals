@@ -26,6 +26,8 @@ COPY backend/ backend/
 COPY frontend/ frontend/
 
 ENV PYTHONUNBUFFERED=1
+# the weights are in the image, so don't check Hugging Face on a cold start
+ENV HF_HUB_OFFLINE=1
 WORKDIR /app/backend/src
 
 # Cloud Run injects PORT and ignores EXPOSE. Shell form so the variable expands;
