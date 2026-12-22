@@ -3,7 +3,7 @@
 const token = localStorage.getItem('token');
 
 // Populate sidebar user info
-const userName  = localStorage.getItem('userName')  || 'User';
+const userName  = localStorage.getItem('userName')  || 'Guest';
 const userEmail = localStorage.getItem('userEmail') || '';
 document.getElementById('user-name').textContent  = userName;
 document.getElementById('user-email').textContent = userEmail;
@@ -26,8 +26,20 @@ const searchBtn     = document.getElementById('search-btn');
 
 browseBtn.addEventListener('click', () => imageInput.click());
 
+//the picked, dropped or sample photo. A dropped file never reaches
+//imageInput.files, so the search button can't read it from there.
+let selectedFile = null;
+
 imageInput.addEventListener('change', function () {
     if (this.files[0]) showPreview(this.files[0]);
+});
+
+document.querySelectorAll('.sample-btn').forEach(button => {
+    button.addEventListener('click', async function () {
+        const response = await fetch(button.dataset.sample);
+        showPreview(new File([await response.blob()], 'sample.jpg', { type: 'image/jpeg' }));
+        runSearch();
+    });
 });
 
 uploadZone.addEventListener('dragover', function (e) {
@@ -43,6 +55,7 @@ uploadZone.addEventListener('drop', function (e) {
 });
 
 function showPreview(file) {
+    selectedFile = file;
     const reader = new FileReader();
     reader.onload = function (e) {
         previewImg.src = e.target.result;
@@ -54,6 +67,7 @@ function showPreview(file) {
 
 clearBtn.addEventListener('click', function () {
     imageInput.value = '';
+    selectedFile = null;
     previewImg.src = '';
     uploadZone.style.display = 'flex';
     uploadPreview.style.display = 'none';
@@ -77,13 +91,32 @@ function hideSkeleton() {
     document.getElementById('results-grid').style.display  = 'grid';
 }
 
-searchBtn.addEventListener('click', async function () {
-    const file = imageInput.files[0];
-    if (!file) return;
+searchBtn.addEventListener('click', runSearch);
+
+async function runSearch() {
+    const file = selectedFile;
+    if (!file || searchBtn.disabled) return;
+
+    const status = document.getElementById('search-status');
+    const errorBox = document.getElementById('search-error');
 
     searchBtn.textContent = 'Searching...';
     searchBtn.disabled = true;
+    status.textContent = '';
+    errorBox.style.display = 'none';
     showSkeleton();
+
+    //the backend sleeps when idle, so say why a first search is slow
+    const wakingTimer = setTimeout(() => {
+        status.textContent = 'Waking the server. The first search after a quiet spell takes longer.';
+    }, 4000);
+
+    function showError(message) {
+        hideSkeleton();
+        document.getElementById('results-grid').innerHTML = '';
+        errorBox.textContent = message;
+        errorBox.style.display = 'block';
+    }
 
     const formData = new FormData();
     formData.append('file', file);
@@ -97,22 +130,26 @@ searchBtn.addEventListener('click', async function () {
 
         if (response.status === 401) { window.location.href = 'login.html'; return; }
 
-        const data = await response.json();
         if (response.ok) {
             //  /search returns a bare array, not {results: [...]}
-            showResults(data);
+            showResults(await response.json());
         } else {
-            hideSkeleton();
-            alert(data.detail || 'Search failed. Please try again.');
+            //error bodies are not always JSON
+            const data = await response.json().catch(() => ({}));
+            showError(typeof data.detail === 'string'
+                ? data.detail
+                : `Search failed (HTTP ${response.status}). Try a JPEG or PNG photo.`);
         }
     } catch (error) {
-        hideSkeleton();
-        alert('Search is not yet available — the backend feature is coming soon!');
+        console.error(error);
+        showError('Could not get an answer from the server. Check your connection, try a JPEG or PNG photo, or try again in a minute.');
     } finally {
-        searchBtn.textContent = 'Find matching deals';
+        clearTimeout(wakingTimer);
+        status.textContent = '';
+        searchBtn.textContent = 'Find similar items';
         searchBtn.disabled = false;
     }
-});
+}
 
 function showResults(results) {
     const grid = document.getElementById('results-grid');
