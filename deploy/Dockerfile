@@ -1,5 +1,4 @@
-# Google Cloud Run. Build remotely with `gcloud run deploy --source .` —
-# no local Docker needed. See deploy/CLOUD_RUN.md.
+# Built by deploy/deploy.sh from deploy/bundle/. See deploy/AZURE.md.
 # Expects backend/data/ to contain products_siglip.index, id_map_siglip.npy and
 # a slimmed dorm_deals.db — see deploy/slim_db.py.
 FROM python:3.11-slim
@@ -30,7 +29,6 @@ ENV PYTHONUNBUFFERED=1
 ENV HF_HUB_OFFLINE=1
 WORKDIR /app/backend/src
 
-# Cloud Run injects PORT and ignores EXPOSE. Shell form so the variable expands;
-# exec so uvicorn is PID 1 and receives SIGTERM on scale-down.
-EXPOSE 8080
+# PORT can be overridden. Shell form so the variable expands; exec so uvicorn is
+# PID 1 and receives SIGTERM on scale-down.
 CMD exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8080}

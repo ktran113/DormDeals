@@ -1,10 +1,10 @@
 """
 Times a search against a deployed backend, to measure a cold start.
 
-Leave the service without any traffic for at least 20 minutes first, so Cloud
-Run has shut the instance down, then:
+Leave the service without any traffic for at least 20 minutes first, so it has
+scaled to zero, then:
 
-    python backend/src/scripts/measure_cold_start.py https://dormdeals-....run.app
+    python backend/src/scripts/measure_cold_start.py <backend URL>
 
 The first request is the cold one; the rest show the warm time for comparison.
 Each run is appended to results/cold_start.md.
