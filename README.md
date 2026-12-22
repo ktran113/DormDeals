@@ -1,5 +1,12 @@
 # DormDeals
 
+[![health](https://github.com/ktran113/DormDeals/actions/workflows/health.yml/badge.svg)](https://github.com/ktran113/DormDeals/actions/workflows/health.yml)
+
+**Live demo: https://dorm-deals-six.vercel.app** (no account needed). The
+backend sleeps when idle, so the first search after a quiet spell is slower:
+12.61 s in one measurement, against under 1 s warm
+([results/cold_start.md](results/cold_start.md)).
+
 Visual search for dorm essentials. Upload a photo of any item and get visually
 similar products from a catalog of 14,873 searchable items, ranked by SigLIP
 embedding similarity.
@@ -192,6 +199,9 @@ python scripts/download_products.py    # stream + filter the catalog into SQLite
 python scripts/fetch_alt_images.py     # capture held-out eval images
 python scripts/generate_embeddings.py  # CLIP-embed every product image
 python scripts/build_index.py          # write products.index + id_map.npy
+python scripts/generate_embeddings_siglip.py   # SigLIP, which /search serves
+python scripts/build_index.py --column embedding_siglip --dim 768 \
+    --index-name products_siglip.index --id-map-name id_map_siglip.npy
 
 uvicorn main:app --reload              # serves on :8000
 ```
@@ -205,8 +215,12 @@ python scripts/bench_latency.py  # writes results/bench_latency.md
 
 ## Stack
 
-FastAPI, SQLAlchemy over SQLite, PyTorch + HuggingFace Transformers for CLIP,
-FAISS for vector search, vanilla JS frontend with no build step.
+FastAPI, SQLAlchemy over SQLite, PyTorch + HuggingFace Transformers for SigLIP
+(CLIP for the offline comparison), FAISS for vector search, vanilla JS frontend
+with no build step.
+
+The frontend is hosted on Vercel and the API on Azure Container Apps, where it
+scales to zero when idle. See [deploy/AZURE.md](deploy/AZURE.md).
 
 ## Known limitations
 
@@ -219,5 +233,8 @@ FAISS for vector search, vanilla JS frontend with no build step.
 - **Flat index.** Exact search is the right call at 14,877 vectors, where it
   answers in single-digit milliseconds. It scales linearly, so a materially
   larger catalog would need an approximate index (IVF or HNSW).
+- **Accounts on the live site are not durable.** SQLite lives inside the
+  container, so they are lost when it restarts.
+- **Uploads have no size limit**, and a non-image file is not handled cleanly.
 - **Marketplace alerts are not built.** The catalog is a static Amazon
   reference set; there is no live local-listing integration yet.

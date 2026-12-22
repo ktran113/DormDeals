@@ -1,0 +1,21 @@
+name: health
+
+on:
+  schedule:
+    - cron: "17 13 * * *" # daily
+  workflow_dispatch:
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check /health
+        shell: bash # fail when curl fails, not only when jq does
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+        run: |
+          test -n "$BACKEND_URL" || { echo "Set the BACKEND_URL repository variable"; exit 1; }
+          # the long timeout and retries allow for a cold start
+          curl --fail --silent --show-error --max-time 120 --retry 3 --retry-delay 10 \
+            "$BACKEND_URL/health" | tee health.json
+          jq -e '.status == "ok" and .indexed > 0' health.json

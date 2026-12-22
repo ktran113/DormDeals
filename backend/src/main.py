@@ -4,8 +4,9 @@ from typing import List, Optional
 import numpy as np
 import faiss
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 from io import BytesIO
+import os
 from pathlib import Path
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -21,10 +22,17 @@ app = FastAPI(
     title = "DormDeals",
     version = "0.1.0"
 )
+
+#the frontend on Vercel is a different origin, so it has to be named here.
+#ALLOWED_ORIGINS is comma-separated; localhost is always allowed.
+ALLOWED_ORIGINS = ["http://localhost:8000", "http://127.0.0.1:8000"] + [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -159,7 +167,8 @@ def login(request: LoginRequest):
 async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50)):
     #open uploaded image
     contents = await file.read()
-    img = Image.open(BytesIO(contents)).convert("RGB")
+    #phones store photos sideways and record the rotation in EXIF
+    img = ImageOps.exif_transpose(Image.open(BytesIO(contents))).convert("RGB")
 
     # encoder inference is CPU-heavy; run it off the event loop so other requests aren't blocked
     embedding = await run_in_threadpool(gen_embeddings, img)

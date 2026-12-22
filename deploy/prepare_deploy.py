@@ -6,9 +6,9 @@ root, it carries serving dependencies only, and it includes the data artifacts
 that are gitignored here.
 
     python deploy/prepare_deploy.py
-    cd deploy/bundle && gcloud run deploy dormdeals --source . ...
+    deploy/deploy.sh     #runs this, then builds and deploys the bundle
 
-See deploy/CLOUD_RUN.md for the full command. JWT_SECRET_KEY must be set on the
+See deploy/AZURE.md. JWT_SECRET_KEY must be set on the
 service — auth.py raises on import without it, so the container will not start.
 """
 
@@ -52,15 +52,6 @@ SigLIP reaches recall@5 0.690 and MRR 0.594, against 0.327 and 0.269 for CLIP
 ViT-B/32 on the identical query set.
 """
 
-#Without this, gcloud falls back to .gitignore — which excludes backend/data/,
-#so the index and database would be silently missing from the build and the
-#container would crash on startup.
-GCLOUDIGNORE = """.git
-__pycache__/
-*.pyc
-"""
-
-
 def main():
     required = [DATA / "products_siglip.index",
                 DATA / "id_map_siglip.npy",
@@ -88,11 +79,10 @@ def main():
 
     (BUNDLE / "requirements.txt").write_text(SERVE_REQUIREMENTS)
     (BUNDLE / "README.md").write_text(BUNDLE_README)
-    (BUNDLE / ".gcloudignore").write_text(GCLOUDIGNORE)
 
     size = sum(f.stat().st_size for f in BUNDLE.rglob("*") if f.is_file())
     print(f"assembled {BUNDLE.relative_to(ROOT)}  ({size / 1048576:.1f} MB)")
-    print("\nnext: see deploy/CLOUD_RUN.md")
+    print("\nnext: see deploy/AZURE.md")
 
 
 if __name__ == "__main__":
