@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 : "${VERCEL_ORIGIN:?set VERCEL_ORIGIN to the address of the Vercel site}"
-LOCATION="${LOCATION:-eastus}"
+LOCATION="${LOCATION:-northcentralus}"
 GROUP=dormdeals
 APP=dormdeals
 ENVIRONMENT=dormdeals-env

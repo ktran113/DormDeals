@@ -72,9 +72,13 @@ The script prints the backend URL. Put it in `BACKEND_URL` in
 `frontend/js/config.js`, and in a GitHub repository variable named `BACKEND_URL`
 for the daily health check.
 
-Student subscriptions only allow some regions. If `eastus` is refused, look up
-the allowed ones in the portal (Policy, then Assignments) and add
-`LOCATION=<region>` to the command.
+Student subscriptions only allow some regions. The default is
+`northcentralus`. If it is refused, list the allowed ones and add
+`LOCATION=<region>` to the command:
+
+```bash
+az policy assignment list --query "[].parameters.listOfAllowedLocations.value" -o tsv
+```
 
 ## Settings
 
@@ -85,7 +89,7 @@ the allowed ones in the portal (Policy, then Assignments) and add
 
 ## Cost
 
-Prices for East US on 2026-12-22, from the
+Prices for North Central US (the same as East US) on 2026-12-22, from the
 [Azure retail price API](https://prices.azure.com/api/retail/prices) and the
 [Container Apps pricing page](https://azure.microsoft.com/en-us/pricing/details/container-apps/).
 Check them again before relying on them.

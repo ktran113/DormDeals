@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check /health
+        shell: bash # fail when curl fails, not only when jq does
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL }}
         run: |
