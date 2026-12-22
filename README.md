@@ -3,7 +3,9 @@
 [![health](https://github.com/ktran113/DormDeals/actions/workflows/health.yml/badge.svg)](https://github.com/ktran113/DormDeals/actions/workflows/health.yml)
 
 **Live demo: https://dorm-deals-six.vercel.app** (no account needed). The
-backend sleeps when idle, so the first search after a quiet spell is slower.
+backend sleeps when idle, so the first search after a quiet spell is slower:
+12.61 s in one measurement, against under 1 s warm
+([results/cold_start.md](results/cold_start.md)).
 
 Visual search for dorm essentials. Upload a photo of any item and get visually
 similar products from a catalog of 14,873 searchable items, ranked by SigLIP
