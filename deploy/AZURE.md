@@ -15,16 +15,35 @@ brew update
 brew install azure-cli colima docker docker-buildx
 mkdir -p ~/.docker/cli-plugins
 ln -sfn "$(brew --prefix)/opt/docker-buildx/bin/docker-buildx" ~/.docker/cli-plugins/docker-buildx
-colima start --vm-type vz --vz-rosetta --cpu 4 --memory 6 --disk 40
+colima start --vm-type vz --vz-rosetta=false --cpu 4 --memory 4 --disk 40
+```
+
+Rosetta is off on purpose: on macOS 13 the build fails with `rosetta error:
+unhandled auxillary vector type 28`. Without it the amd64 build runs under QEMU,
+which is slower.
+
+If `az` says `Python 3.14 not found`, install it in its own environment instead,
+using any Python 3.14, and activate it in each new terminal:
+
+```bash
+python3.14 -m venv ~/.azure-cli-venv
+source ~/.azure-cli-venv/bin/activate
+pip install azure-cli
 ```
 
 3. Log in to Azure and enable Container Apps:
 
 ```bash
 az login
+az account set --subscription "Azure for Students"
+az account show --query name -o tsv
 az extension add --name containerapp --upgrade
 az provider register --namespace Microsoft.App --wait
 ```
+
+   If your school account has other subscriptions, one of them may be the
+   default. `deploy.sh` uses whichever is active, so check the name before
+   deploying.
 
 4. On GitHub, create a classic personal access token with only the
    `write:packages` scope, then paste it at the password prompt:
