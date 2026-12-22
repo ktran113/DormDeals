@@ -6,6 +6,7 @@ import faiss
 import torch
 from PIL import Image
 from io import BytesIO
+import os
 from pathlib import Path
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -21,10 +22,17 @@ app = FastAPI(
     title = "DormDeals",
     version = "0.1.0"
 )
+
+#the frontend on Vercel is a different origin, so it has to be named here.
+#ALLOWED_ORIGINS is comma-separated; localhost is always allowed.
+ALLOWED_ORIGINS = ["http://localhost:8000", "http://127.0.0.1:8000"] + [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )

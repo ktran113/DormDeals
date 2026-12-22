@@ -2,6 +2,8 @@
 // backend, so this must be absolute in production — a relative URL would
 // resolve against the static host, which serves no API.
 //
-// Empty string = same origin, which is what happens when FastAPI serves these
-// files itself (uvicorn main:app, then open :8000).
-const API_URL = "";
+// Only the Vercel site needs an absolute URL. Everywhere else (localhost, a
+// phone on your LAN, the Cloud Run URL itself) FastAPI serves these files, so
+// the empty string means same origin.
+const BACKEND_URL = ""; // the https://....run.app URL printed by deploy/deploy.sh
+const API_URL = location.hostname.endsWith(".vercel.app") ? BACKEND_URL : "";
