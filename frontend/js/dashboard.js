@@ -36,9 +36,16 @@ imageInput.addEventListener('change', function () {
 
 document.querySelectorAll('.sample-btn').forEach(button => {
     button.addEventListener('click', async function () {
-        const response = await fetch(button.dataset.sample);
-        showPreview(new File([await response.blob()], 'sample.jpg', { type: 'image/jpeg' }));
-        runSearch();
+        try {
+            const response = await fetch(button.dataset.sample);
+            if (!response.ok) throw new Error(`sample photo: HTTP ${response.status}`);
+            showPreview(new File([await response.blob()], 'sample.jpg', { type: 'image/jpeg' }));
+            runSearch();
+        } catch (error) {
+            console.error(error);
+            showSkeleton();
+            showError('Could not load the sample photo. Try again, or upload your own.');
+        }
     });
 });
 
@@ -55,6 +62,8 @@ uploadZone.addEventListener('drop', function (e) {
 });
 
 function showPreview(file) {
+    //a new photo mid-search would sit next to the old photo's results
+    if (searchBtn.disabled) return;
     selectedFile = file;
     const reader = new FileReader();
     reader.onload = function (e) {
@@ -91,6 +100,20 @@ function hideSkeleton() {
     document.getElementById('results-grid').style.display  = 'grid';
 }
 
+function showError(message) {
+    const errorBox = document.getElementById('search-error');
+    hideSkeleton();
+    document.getElementById('results-grid').innerHTML = '';
+    errorBox.textContent = message;
+    errorBox.style.display = 'block';
+}
+
+function setBusy(busy) {
+    searchBtn.textContent = busy ? 'Searching...' : 'Find similar items';
+    document.querySelectorAll('#search-btn, #clear-btn, .sample-btn')
+        .forEach(button => { button.disabled = busy; });
+}
+
 searchBtn.addEventListener('click', runSearch);
 
 async function runSearch() {
@@ -100,23 +123,17 @@ async function runSearch() {
     const status = document.getElementById('search-status');
     const errorBox = document.getElementById('search-error');
 
-    searchBtn.textContent = 'Searching...';
-    searchBtn.disabled = true;
+    setBusy(true);
     status.textContent = '';
     errorBox.style.display = 'none';
     showSkeleton();
+    //on a phone the results sit below the upload panel, off screen
+    document.getElementById('results-panel').scrollIntoView({ behavior: 'smooth' });
 
     //the backend sleeps when idle, so say why a first search is slow
     const wakingTimer = setTimeout(() => {
         status.textContent = 'Waking the server. The first search after a quiet spell takes longer.';
     }, 4000);
-
-    function showError(message) {
-        hideSkeleton();
-        document.getElementById('results-grid').innerHTML = '';
-        errorBox.textContent = message;
-        errorBox.style.display = 'block';
-    }
 
     const formData = new FormData();
     formData.append('file', file);
@@ -146,8 +163,7 @@ async function runSearch() {
     } finally {
         clearTimeout(wakingTimer);
         status.textContent = '';
-        searchBtn.textContent = 'Find similar items';
-        searchBtn.disabled = false;
+        setBusy(false);
     }
 }
 
