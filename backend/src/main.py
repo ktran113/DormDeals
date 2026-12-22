@@ -4,7 +4,7 @@ from typing import List, Optional
 import numpy as np
 import faiss
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 from io import BytesIO
 import os
 from pathlib import Path
@@ -167,7 +167,8 @@ def login(request: LoginRequest):
 async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50)):
     #open uploaded image
     contents = await file.read()
-    img = Image.open(BytesIO(contents)).convert("RGB")
+    #phones store photos sideways and record the rotation in EXIF
+    img = ImageOps.exif_transpose(Image.open(BytesIO(contents))).convert("RGB")
 
     # encoder inference is CPU-heavy; run it off the event loop so other requests aren't blocked
     embedding = await run_in_threadpool(gen_embeddings, img)
