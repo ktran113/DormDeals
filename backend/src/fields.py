@@ -31,5 +31,8 @@ def validation_error(request, exc):
     It echoes the input back, and the default response cannot encode a lone
     surrogate, which turns the 422 into a 500.
     """
-    body = json.dumps({"detail": jsonable_encoder(exc.errors(), exclude={"ctx"})})
+    #a body sent as something other than JSON is echoed as bytes, not always UTF-8
+    detail = jsonable_encoder(exc.errors(), exclude={"ctx"},
+                              custom_encoder={bytes: lambda b: b.decode(errors="replace")})
+    body = json.dumps({"detail": detail})
     return Response(body, status_code=422, media_type="application/json")
