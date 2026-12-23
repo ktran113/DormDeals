@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import defer
 
 import accounts
+import listings
 from auth import hash_password, verify_password, create_access_token
 from database import IS_POSTGRES, SessionLocal, init_db
 from models import User, Product
@@ -241,6 +242,7 @@ async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
 
 if LISTINGS_ENABLED:
     app.include_router(accounts.router)
+    app.include_router(listings.router)
 
 
 #serve the frontend from the same origin as the API — dashboard.js uses a
