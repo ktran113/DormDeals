@@ -16,9 +16,9 @@ embedding similarity.
 
 *A real query. The leftmost image is a held-out listing photo the index never
 saw; the five to its right are what came back, with cosine scores. Rank 1 is
-the correct product at 0.924, and all five results are AirPods cases.*
+the correct product, and all five results are AirPods cases.*
 
-*The same query under CLIP returned the correct product at 0.770 followed by a
+*The same query under CLIP returned the correct product followed by a
 kids' alarm clock, a mouse jiggler and a pack of animal-topped gel pens — items
 matched on colour and silhouette rather than on what they are. That difference
 is what the same-type rate below measures: 0.610 for CLIP against 0.866 for
@@ -84,11 +84,6 @@ user asking for "a lamp like this one" is well served by a different lamp that
 recall scores as a miss. It is reported because it is unambiguous, not because
 it is the task.
 
-A deliberately excluded metric: consistency against the six coarse catalog
-categories reads 0.893, which looks strong until you notice that five random
-draws score 0.606. A 1.5x lift is not evidence of anything, so it is not
-claimed.
-
 ### How retrieval was measured
 
 Each Amazon listing carries several images. The ingest pipeline embeds exactly
@@ -137,18 +132,19 @@ same-type results are 8.5x and 16.4x what random draws give.
 
 SigLIP more than doubles recall@5. A jump that size deserves a leakage check,
 since the guard measures self-similarity in CLIP space and a query could in
-principle be a near-copy in SigLIP space without being one in CLIP space. On a
-250-query sample, SigLIP self-similarity against the indexed image peaks at
-0.976 and **no query exceeds the 0.98 threshold**, so nothing slipped through.
+principle be a near-copy in SigLIP space without being one in CLIP space. A
+one-off check on 250 queries found SigLIP self-similarity against the indexed
+image peaking at 0.976, under the 0.98 threshold. No script or output for that
+check is in the repo, so treat it as unverified.
 
 **SigLIP now serves `/search`.** It is not free: SigLIP base/16 reads 196
 patches per image against CLIP ViT-B/32's 49, roughly 4x the per-image compute,
 and its 768-dim vectors make the index 50% larger. End-to-end p50 at one
 request went from 60 ms to 134 ms, and peak throughput from ~27 req/s to ~16.
-The accuracy is worth it here — this is a search engine, and returning the
-right product twice as often matters more than 70 ms — but it is a trade, not
-an upgrade. The latency table below was re-measured after the swap, with both
-builds running SigLIP so the comparison still isolates the endpoint change.
+(The CLIP-era figures are in git history, in `results/bench_latency.md` at
+commit `b79f322`.) The accuracy is worth it here — this is a search engine, and
+returning the right product twice as often matters more than the added latency —
+but it is a trade, not an upgrade.
 
 Two caveats. The SigLIP index holds 14,873 vectors against CLIP's 14,877,
 because four product images failed to fetch during embedding; if one of those
@@ -159,8 +155,11 @@ fine-tuned on this catalog.
 ## Latency
 
 `/search` measured against the endpoint as it stood before optimisation, which
-ran CLIP inline in an `async def` and issued one database query per result.
-Both builds were benchmarked sequentially on the same machine, 250 requests per
+ran the encoder inline in an `async def` and issued one database query per
+result. Both builds in the table ran SigLIP, so it isolates the endpoint change.
+The header of [results/bench_latency.md](results/bench_latency.md) still says
+CLIP; that wording is out of date. The figures predate the upload checks added
+since, and have not been re-measured. Both builds were benchmarked sequentially on the same machine, 250 requests per
 level, so they never competed for cores.
 
 | concurrency | baseline p95 | current p95 | baseline req/s | current req/s |
@@ -190,11 +189,12 @@ concurrent inferences in a threadpool put up to 64 compute threads on 8 cores
 and the machine thrashed. Pinning inference to one thread per request, so
 parallelism happens across requests rather than inside them, produced the table
 above. A single-request benchmark would have reported a clean win and shipped
-the regression.
+the regression. (The 7.8 s figure is recorded in the message of commit
+`b79f322`; no raw output for that run was saved.)
 
 ## Running it
 
-Python 3.11 or newer.
+Python 3.11 to 3.13 (the pinned `faiss-cpu` has no build for 3.14).
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -217,7 +217,10 @@ uvicorn main:app --reload              # serves on :8000
 Reproducing the numbers above:
 
 ```bash
-python scripts/evaluate.py       # writes results/eval_clip.md
+python scripts/evaluate.py       # CLIP: writes results/eval_clip.md
+python scripts/evaluate.py --encoder siglip --label siglip \
+    --index ../data/products_siglip.index \
+    --id-map ../data/id_map_siglip.npy   # SigLIP: writes results/eval_siglip.md
 python scripts/bench_latency.py  # writes results/bench_latency.md
 ```
 
@@ -250,14 +253,18 @@ scales to zero when idle. See [deploy/AZURE.md](deploy/AZURE.md).
   numbers above ask whether the precise ASIN was returned; a user looking for
   "a lamp like this one" is well served by a visually similar different lamp
   that the metric scores as a miss.
-- **Flat index.** Exact search is the right call at 14,873 vectors, where it
-  answers in single-digit milliseconds. It scales linearly, so a materially
+- **Flat index.** Exact search is the right call at 14,873 vectors. It
+  scales linearly, so a materially
   larger catalog would need an approximate index (IVF or HNSW).
 - **Accounts on the live site are not durable.** SQLite lives inside the
   container, so they are lost when it restarts.
 - **Upload limits are checked after the file arrives.** Files over 15 MB or 60
   megapixels are rejected, but the server still receives the whole upload first.
-- **Tests use a fake encoder and a three-item index**, so they do not check the
+- **Very large images are slow and memory-hungry.** They are decoded one at a
+  time, so a queue of them delays other searches.
+- **Only direct dependencies are pinned**, so their own dependencies can change
+  between builds.
+- **Tests use a fake encoder and a tiny index**, so they do not check the
   real model, the real index or retrieval quality. `evaluate.py` does that, by
   hand.
 - **Marketplace alerts are not built.** The catalog is a static Amazon
