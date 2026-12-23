@@ -244,6 +244,13 @@ The data pipeline below writes to SQLite. The app and the scripts also read
 neither in your shell (`unset DATABASE_URL`) nor in `.env` (remove or comment out
 the line). Afterwards, set it again and rerun the import.
 
+## Student listings (in progress)
+
+Verified UMD students will be able to post items. It is off unless
+`LISTINGS_ENABLED=1` on Postgres, and is not on the live demo: no email is
+delivered and photos are stored on local disk. See
+[deploy/LISTINGS.md](deploy/LISTINGS.md).
+
 ## Running it
 
 Python 3.11 to 3.13 (the pinned `faiss-cpu` has no build for 3.14).
