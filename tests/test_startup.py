@@ -14,7 +14,8 @@ class FakeIndex:
 
 
 def test_health_before_the_index_is_loaded(client):
-    assert client.get("/health").json() == {"status": "ok", "indexed": 0}
+    assert client.get("/health").json() == {"status": "ok", "indexed": 0,
+                                            "listings": main.LISTINGS_ENABLED}
 
 
 def test_startup_loads_model_and_index(db, monkeypatch):
@@ -28,7 +29,8 @@ def test_startup_loads_model_and_index(db, monkeypatch):
 
     with TestClient(main.app) as client:
         assert loaded == ["model"]
-        assert client.get("/health").json() == {"status": "ok", "indexed": 7}
+        assert client.get("/health").json() == {"status": "ok", "indexed": 7,
+                                                "listings": main.LISTINGS_ENABLED}
 
 
 def test_startup_needs_no_index_files_on_postgres(db, monkeypatch):

@@ -110,6 +110,11 @@ class AuthResponse(BaseModel):
     email: str
     name: str
 
+class Health(BaseModel):
+    status: str
+    indexed: int
+    listings: bool  #whether the student listing routes exist
+
 class ProductResult(BaseModel):
     id: int
     title: str
@@ -119,9 +124,10 @@ class ProductResult(BaseModel):
     score: float
 
 #endpoints!!!
-@app.get("/health")
+@app.get("/health", response_model=Health)
 def health(searcher = Depends(get_searcher)):
-    return {"status": "ok", "indexed": searcher.count() if searcher else 0}
+    return {"status": "ok", "indexed": searcher.count() if searcher else 0,
+            "listings": LISTINGS_ENABLED}
 
 @app.post("/register", response_model=AuthResponse)
 def register(request: RegisterRequest):
