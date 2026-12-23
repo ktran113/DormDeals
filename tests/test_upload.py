@@ -6,6 +6,7 @@ import httpx
 import numpy as np
 import pytest
 from PIL import Image
+from starlette.datastructures import UploadFile
 
 import main
 
@@ -192,3 +193,39 @@ def test_one_image_is_decoded_at_a_time(client, monkeypatch):
 
     assert [r.status_code for r in asyncio.run(four_at_once())] == [200] * 4
     assert max(most) == 1
+
+
+def test_exif_rotation_is_applied(client, seen):
+    exif = Image.Exif()
+    exif[0x0112] = 6  #orientation: stored sideways, turn 90 degrees to view
+    assert upload(client, image_bytes("JPEG", size=(40, 20), exif=exif)).status_code == 200
+    assert seen[0].size == (20, 40)
+
+
+def test_exif_rotation_survives_scaling_down(client, seen, monkeypatch):
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    monkeypatch.setattr(main, "MAX_WORKING_EDGE", 100)
+    assert upload(client, image_bytes("JPEG", size=(400, 200), exif=exif)).status_code == 200
+    assert seen[0].size == (50, 100)
+
+
+@pytest.mark.parametrize("mode, fmt", [("RGBA", "PNG"), ("L", "JPEG"), ("P", "GIF")])
+def test_encoder_always_gets_rgb(client, seen, mode, fmt):
+    buffer = BytesIO()
+    Image.new(mode, (32, 32)).save(buffer, format=fmt)
+    assert upload(client, buffer.getvalue()).status_code == 200
+    assert seen[0].mode == "RGB"
+
+
+def test_the_upload_is_never_read_without_a_limit(client, monkeypatch):
+    real = UploadFile.read
+    sizes = []
+
+    async def spy(self, size=-1):
+        sizes.append(size)
+        return await real(self, size)
+
+    monkeypatch.setattr(UploadFile, "read", spy)
+    assert upload(client, image_bytes("PNG")).status_code == 200
+    assert sizes == [main.MAX_UPLOAD_BYTES + 1]

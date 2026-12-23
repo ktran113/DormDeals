@@ -1,5 +1,6 @@
 import base64
 import json
+import time
 from datetime import timedelta
 
 import pytest
@@ -80,3 +81,9 @@ def test_token_signed_with_another_secret():
 
 def test_missing_token():
     assert TestClient(protected).get("/me").status_code == 401
+
+
+def test_login_token_expires_in_30_days():
+    claims = jwt.get_unverified_claims(create_access_token({"sub": "1"}))
+    thirty_days = 30 * 24 * 60 * 60
+    assert claims["exp"] - time.time() == pytest.approx(thirty_days, abs=60)
