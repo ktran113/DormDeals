@@ -14,10 +14,13 @@ from datetime import datetime, timedelta
 from PIL import Image
 from sqlalchemy import and_, or_, update
 
+import alerts
+import mailer
 from database import SessionLocal
 from models import Job, Listing, ListingImage
 
 EMBED_LISTING = "embed_listing"
+SEND_ALERT = "send_alert"
 MAX_ATTEMPTS = 5
 #a job running for longer than this was left behind by a dead worker
 LEASE = timedelta(minutes=5)
@@ -33,7 +36,8 @@ def add_embed_job(db, listing_id):
 
 def failed_listings(db, listing_ids):
     rows = db.query(Job.listing_id)\
-        .filter(Job.listing_id.in_(listing_ids), Job.status == "failed")
+        .filter(Job.listing_id.in_(listing_ids), Job.kind == EMBED_LISTING,
+                Job.status == "failed")
     return {listing_id for listing_id, in rows}
 
 
@@ -82,20 +86,43 @@ def complete(job_id, listing_id, token, vector):
         #updated_at is when the owner last changed it, so leave it alone
         db.execute(update(Listing).where(Listing.id == listing_id)
                    .values(embedding=vector, updated_at=Listing.updated_at))
+        #same transaction: a searchable listing cannot lose its alerts
+        if alerts.ENABLED:
+            db.add_all(Job(kind=SEND_ALERT, listing_id=listing_id, delivery_id=delivery_id)
+                       for delivery_id in alerts.record_matches(db, listing_id, vector))
         db.commit()
     return True
 
 
-def fail(job_id, token, error):
+def fail(job_id, token, error, permanent=False):
     """Queue the job again after a delay, or give up after MAX_ATTEMPTS."""
     with SessionLocal() as db:
         job = db.query(Job).filter(_current(job_id, token)).with_for_update().first()
         if job is None:
             return
-        job.status = "failed" if job.attempts >= MAX_ATTEMPTS else "queued"
+        give_up = permanent or job.attempts >= MAX_ATTEMPTS
+        job.status = "failed" if give_up else "queued"
         job.run_after = datetime.utcnow() + BACKOFF * 2 ** (job.attempts - 1)
         job.claim_token = None
         job.last_error = f"{type(error).__name__}: {error}"[:500]
+        db.commit()
+
+
+def _embed(job_id, listing_id, token, encode, store):
+    with SessionLocal() as db:
+        key = db.query(ListingImage.key)\
+            .filter_by(listing_id=listing_id, position=0).scalar()
+    if key is not None:  #None: deleted since the claim
+        with Image.open(store.path(key)) as img:
+            vector = encode(img.convert("RGB"))
+        complete(job_id, listing_id, token, vector.tobytes())
+
+
+def _send(job_id, token, delivery_id):
+    alerts.send(delivery_id)
+    with SessionLocal() as db:
+        db.execute(update(Job).where(_current(job_id, token))
+                   .values(status="done", claim_token=None, last_error=None))
         db.commit()
 
 
@@ -107,12 +134,19 @@ def run_once(encode, store):
     job_id, listing_id, token = claimed
     try:
         with SessionLocal() as db:
-            key = db.query(ListingImage.key)\
-                .filter_by(listing_id=listing_id, position=0).scalar()
-        if key is not None:  #None: deleted since the claim
-            with Image.open(store.path(key)) as img:
-                vector = encode(img.convert("RGB"))
-            complete(job_id, listing_id, token, vector.tobytes())
+            job = db.query(Job.kind, Job.delivery_id).filter(Job.id == job_id).first()
+        if job is None:  #its listing was deleted since the claim
+            return True
+        kind, delivery_id = job
+        if kind == EMBED_LISTING:
+            _embed(job_id, listing_id, token, encode, store)
+        elif kind == SEND_ALERT:
+            _send(job_id, token, delivery_id)
+        else:
+            fail(job_id, token, ValueError(f"unknown kind {kind}"), permanent=True)
+    except mailer.PermanentEmailError as error:
+        log.error("job %s: the email was refused", job_id)
+        fail(job_id, token, error, permanent=True)
     except Exception as error:
         log.exception("job %s for listing %s failed", job_id, listing_id)
         fail(job_id, token, error)
