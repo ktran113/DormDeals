@@ -1,9 +1,12 @@
 from datetime import datetime
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from PIL import Image
+from starlette.requests import Request
 
+import listings
 import photos
 import uploads
 from auth import create_access_token
@@ -87,7 +90,7 @@ def test_uploaded_photos_have_no_gps_data(client, ada):
     assert not img.getexif().get_ifd(0x8825) and b"at home" not in served
 
 
-def test_a_title_with_a_script_tag_stays_text(client, ada):
+def test_a_title_containing_script_is_harmless(client, ada):
     title = '<script>alert("x")</script>'
     listing_id = post(client, ada, title=title).json()["id"]
     response = client.get(f"/listings/{listing_id}")
@@ -154,6 +157,8 @@ def test_the_owner_can_edit_and_sell(client, ada):
     assert response.status_code == 200
     assert (response.json()["title"], response.json()["price_cents"]) == ("Lamp", 0)
     assert response.json()["description"] == "Works"
+    changed = client.patch(f"/listings/{listing_id}", headers=ada, json={"condition": "fair"})
+    assert changed.json()["condition"] == "fair"
 
     for _ in range(2):  #marking twice is harmless
         response = client.post(f"/listings/{listing_id}/sold", headers=ada)
@@ -162,7 +167,7 @@ def test_the_owner_can_edit_and_sell(client, ada):
 
 @pytest.mark.parametrize("changes", [
     {"title": None}, {"title": " "}, {"price_cents": -5}, {"status": "active"},
-    {"hidden": False}, {"owner_id": 2}, {"condition": "new"},
+    {"hidden": False}, {"owner_id": 2}, {"condition": "broken"}, {"condition": None},
 ])
 def test_bad_edits(client, ada, changes):
     listing_id = post(client, ada).json()["id"]
@@ -170,7 +175,7 @@ def test_bad_edits(client, ada, changes):
                         json=changes).status_code == 422
 
 
-def test_another_user_cannot_change_a_listing(client, db, ada, bob, store):
+def test_user_a_cannot_edit_user_b_listing(client, db, ada, bob, store):
     listing_id = post(client, ada).json()["id"]
     url = f"/listings/{listing_id}"
     assert client.patch(url, headers=bob, json={"title": "Mine"}).status_code == 403
@@ -267,3 +272,53 @@ def test_page_size_and_cursor_are_checked(client):
 def test_listing_routes_come_before_the_static_files(client):
     assert client.get("/listings").json() == {"items": [], "next_cursor": None}
     assert client.get("/dashboard.html").status_code == 200
+
+
+def test_a_failure_after_the_commit_keeps_the_photos(client, db, ada, store, monkeypatch):
+    def fail(*args):
+        raise RuntimeError("lost the connection")
+
+    monkeypatch.setattr(listings, "to_out", fail)
+    with pytest.raises(RuntimeError):
+        post(client, ada)
+    assert db.query(Listing).count() == 1 and len(list(store.iterdir())) == 1
+
+
+def test_a_half_written_photo_is_removed(client, db, ada, store, monkeypatch):
+    def half(path, contents):
+        path.touch()
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "write_bytes", half)
+    with pytest.raises(OSError):
+        post(client, ada)
+    assert list(store.iterdir()) == [] and db.query(Listing).count() == 0
+
+
+@pytest.mark.parametrize("who, status", [(None, 401), ("eve", 403)])
+def test_the_upload_is_not_read_until_the_caller_may_post(client, account, monkeypatch,
+                                                          who, status):
+    def read(*args, **kwargs):
+        raise AssertionError("the upload was read")
+
+    headers = account(who, verified=False) if who else {}
+    monkeypatch.setattr(Request, "form", read)
+    assert post(client, headers).status_code == status
+
+
+def test_an_unverified_owner_cannot_change_a_listing(client, db, ada):
+    listing_id = post(client, ada).json()["id"]
+    db.query(UserVerification).delete()
+    db.commit()
+    url = f"/listings/{listing_id}"
+    assert client.patch(url, headers=ada, json={"title": "x"}).status_code == 403
+    assert client.post(url + "/sold", headers=ada).status_code == 403
+    assert client.delete(url, headers=ada).status_code == 403
+    listing = db.get(Listing, listing_id)
+    assert (listing.title, listing.status) == ("Desk lamp", "active")
+
+
+def test_times_say_they_are_utc(client, ada):
+    body = post(client, ada).json()
+    for name in ("created_at", "updated_at"):
+        assert datetime.fromisoformat(body[name]).utcoffset().total_seconds() == 0

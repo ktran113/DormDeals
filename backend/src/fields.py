@@ -19,7 +19,10 @@ def _storable(value):
     return value
 
 
-SafeStr = Annotated[str, AfterValidator(_storable)]
+#for a field with its own constraints, list this after them:
+#Annotated[str, StringConstraints(...), STORABLE]
+STORABLE = AfterValidator(_storable)
+SafeStr = Annotated[str, STORABLE]
 
 
 def validation_error(request, exc):

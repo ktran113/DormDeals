@@ -246,6 +246,7 @@ async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
 if LISTINGS_ENABLED:
     app.include_router(accounts.router)
     app.include_router(listings.router)
+    app.include_router(listings.upload_router)
 
 
 #serve the frontend from the same origin as the API — dashboard.js uses a

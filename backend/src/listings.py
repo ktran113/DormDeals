@@ -6,39 +6,68 @@ look like they do not exist to everyone but the owner.
 """
 
 import base64
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Annotated, List, Literal, Optional
 
 import anyio
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, UploadFile
+from fastapi import (APIRouter, Depends, File, Form, HTTPException, Path, Query, Request,
+                     UploadFile)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from fastapi.routing import APIRoute
+from fastapi.security import HTTPBearer
+from pydantic import (AfterValidator, BaseModel, ConfigDict, Field, StringConstraints,
+                      model_validator)
 from sqlalchemy import tuple_
 
 import photos
 import uploads
-from accounts import Viewer, optional_user, verified_user
+from accounts import Viewer, current_user, optional_user, verified_user
+from auth import get_current_user_id
 from database import SessionLocal
+from fields import STORABLE
 from models import (AREAS, CONDITIONS, MAX_DESCRIPTION, MAX_PHOTOS, MAX_PRICE_CENTS,
                     MAX_TITLE, Listing, ListingImage, User, UserVerification)
 
 router = APIRouter()
 
+
+class LoginFirst(APIRoute):
+    """Refuses a caller who may not post before the upload is read.
+
+    FastAPI reads the whole body before it runs any dependency.
+    """
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def check_first(request: Request):
+            credentials = await HTTPBearer()(request)
+            await run_in_threadpool(may_post, credentials)
+            return await handler(request)
+        return check_first
+
+
+def may_post(credentials):
+    verified_user(current_user(get_current_user_id(credentials)))
+
+
+upload_router = APIRouter(route_class=LoginFirst)
+
 PAGE_SIZE = 20
 MAX_PAGE_SIZE = 50
 MAX_ID = 2**31 - 1
 
-#Postgres text cannot hold a NUL character
-NO_NUL = r"^[^\x00]*$"
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
-                                         max_length=MAX_TITLE, pattern=NO_NUL)]
+                                         max_length=MAX_TITLE), STORABLE]
 Description = Annotated[str, StringConstraints(strip_whitespace=True,
-                                              max_length=MAX_DESCRIPTION, pattern=NO_NUL)]
+                                              max_length=MAX_DESCRIPTION), STORABLE]
 Price = Annotated[int, Field(ge=0, le=MAX_PRICE_CENTS)]
 Condition = Literal[CONDITIONS]
 Area = Literal[AREAS]
 ListingId = Annotated[int, Path(ge=1, le=MAX_ID)]
+#the columns hold UTC without a zone; say so, or browsers read them as local time
+UtcTime = Annotated[datetime, AfterValidator(lambda t: t.replace(tzinfo=timezone.utc))]
 
 
 class Contact(BaseModel):
@@ -55,8 +84,8 @@ class ListingOut(BaseModel):
     area: str
     status: str
     hidden: bool
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcTime
+    updated_at: UtcTime
     photos: List[str]
     is_owner: bool
     contact: Optional[Contact] = None
@@ -73,6 +102,7 @@ class ListingUpdate(BaseModel):
     title: Optional[Title] = None
     description: Optional[Description] = None
     price_cents: Optional[Price] = None
+    condition: Optional[Condition] = None
     area: Optional[Area] = None
 
     @model_validator(mode="after")
@@ -124,14 +154,17 @@ def save_listing(store, viewer, fields, pictures):
             db.add_all(ListingImage(listing_id=listing.id, position=n, key=key)
                        for n, key in enumerate(keys))
             db.commit()
-            return to_out(db, [listing], viewer)[0]
+            listing_id = listing.id
     except Exception:
         for key in keys:
             store.delete(key)
         raise
+    #the listing is committed now, so its files must stay whatever happens next
+    with SessionLocal() as db:
+        return to_out(db, [db.get(Listing, listing_id)], viewer)[0]
 
 
-@router.post("/listings", response_model=ListingOut, status_code=201)
+@upload_router.post("/listings", response_model=ListingOut, status_code=201)
 async def create(
         title: Annotated[Title, Form()],
         price_cents: Annotated[Price, Form()],

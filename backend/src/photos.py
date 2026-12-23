@@ -38,7 +38,11 @@ class LocalPhotoStore:
     def save(self, contents):
         self.directory.mkdir(parents=True, exist_ok=True)
         key = f"{uuid.uuid4().hex}.jpg"  #never taken from the upload's file name
-        (self.directory / key).write_bytes(contents)
+        try:
+            (self.directory / key).write_bytes(contents)
+        except BaseException:
+            self.delete(key)  #a full disk can leave half a file
+            raise
         return key
 
     def path(self, key):
