@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11" # same as deploy/Dockerfile
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install
+        run: |
+          # CPU wheel first, so pip does not pull the much larger CUDA build
+          pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest
+        env:
+          HF_HUB_OFFLINE: "1"
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # the image is built without the data files and is not pushed anywhere
+      - run: docker build -f deploy/Dockerfile .

@@ -37,7 +37,7 @@ if __name__ == "__main__":
 
     while True:
         batch = db.query(Product)\
-            .filter(Product.embedding == None)\
+            .filter(Product.embedding.is_(None))\
             .limit(BATCH_SIZE)\
             .all()
 
