@@ -89,14 +89,14 @@ The site and the API are on different sites (`vercel.app` and
 | option | for | against |
 |---|---|---|
 | **A. Bearer token in `localStorage`** (today, and what this app does) | works across the two origins; no CSRF; no backend change | any script injected into the page could read it |
-| B. Memory only, or `sessionStorage` | gone on reload or when the tab closes | logging in often; injected script can still use it |
+| B. Bearer token in memory only, or in `sessionStorage` | works across the two origins; no CSRF; the token does not outlive a reload (memory) or the tab (`sessionStorage`) | logging in often; injected script can still use it while the page is open |
 | C. `httpOnly` cookie sent straight to Azure | script cannot read it | a third-party cookie between these two sites; Safari blocks those, so login would break |
 | D. `httpOnly` cookie through a Vercel rewrite to the API | one origin; script cannot read it | needs CSRF protection; the API's per-client rate limits would see Vercel's addresses, not students'; Vercel's limits on proxied uploads have not been checked |
 | E. Short access token plus refresh token | a stolen access token dies quickly | much more code, and the refresh token still has to live somewhere |
 
-**Recommendation: A for now.** It is the only one that works across these two
-origins without new backend work, and React's escaping removes the usual way
-script gets injected. Shortening the 30 days (one line in `backend/src/auth.py`)
+**Recommendation: A for now.** A and B both work across these two origins
+without new backend work; A keeps people logged in, and React's escaping removes
+the usual way script gets injected. Shortening the 30 days (one line in `backend/src/auth.py`)
 is a cheap extra. **Ken chooses**; a change stays inside `src/auth/session.ts`,
 `src/api/client.ts` and the API.
 
@@ -108,6 +108,11 @@ Do these in order. The live site keeps working until step 3.
 2. Merge the pull requests for phases 2 to 4 into `main`, in order.
 3. In Vercel: Project Settings, Build and Deployment, set **Root Directory** to
    `web`, then redeploy. Doing this before `web/` is on `main` makes builds fail.
+   Nothing else needs changing there: `vercel.json` overrides the project's
+   framework, install, build and output settings, which were set for plain files
+   ([Vercel's reference](https://vercel.com/docs/project-configuration/vercel-json)),
+   and `package.json` picks Node 22. This has not been tried on Vercel: check the
+   build log shows `vite build`.
 4. On the live URL, check search with a sample and your own photo, register, log
    in, and reload `/search`. Listing screens stay hidden until the API has
    listings switched on. Rolling back is setting Root Directory to `frontend`.
@@ -120,6 +125,26 @@ Do these in order. The live site keeps working until step 3.
    Decide then whether the API should serve any frontend. `/listings`, `/login`
    and `/register` are both API paths and pages of this app, so serving both from
    one origin would mean renaming one set. Not serving it is simpler.
+
+## Suggested: a Content-Security-Policy
+
+Not added, because it could not be checked against the real site: the API
+address, the catalog's image hosts and Vercel's preview toolbar only exist there,
+and a wrong policy breaks the page without failing any test here. It would limit
+what an injected script could load or send, which matters for a token in
+`localStorage`. A starting point for `headers` in `vercel.json`, **untested**:
+
+```
+default-src 'self';
+connect-src 'self' https://dormdeals.blackriver-6a1c1f8e.northcentralus.azurecontainerapps.io;
+img-src 'self' blob: https:;
+style-src 'self' https://fonts.googleapis.com;
+font-src https://fonts.gstatic.com;
+object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+```
+
+Try it first as `Content-Security-Policy-Report-Only` and watch the browser
+console on the live site.
 
 ## Known gaps
 

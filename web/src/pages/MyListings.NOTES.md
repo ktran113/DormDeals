@@ -38,7 +38,8 @@ Replace the stub in `MyListings.tsx`. These are pointers, not a solution.
 Loading, error with a retry, no listings yet (point to `/listings/new`), more
 pages to load, and per listing: sold, hidden by an admin, still processing,
 processing failed. If something is processing, think about how the page finds out
-that it finished (`useListing.ts` shows one way).
+that it finished (`useListing.ts` shows one way, and `inSearch` there says
+which listings have a search state worth showing).
 
 ## Check your work
 
