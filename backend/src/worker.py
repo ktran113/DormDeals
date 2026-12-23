@@ -43,7 +43,10 @@ def main():
     if not IS_POSTGRES:
         raise SystemExit("The worker needs a Postgres DATABASE_URL.")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    load_model()
+    #a polling worker loads now; a drain run loads only if there is a job, so
+    #that a scheduled run with an empty queue stays short
+    if not args.drain:
+        load_model()
     log.info("ready")
     run(gen_embeddings, photos.get_photo_store(), drain=args.drain, poll=args.poll)
 

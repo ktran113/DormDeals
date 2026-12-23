@@ -244,12 +244,20 @@ The data pipeline below writes to SQLite. The app and the scripts also read
 neither in your shell (`unset DATABASE_URL`) nor in `.env` (remove or comment out
 the line). Afterwards, set it again and rerun the import.
 
-## Student listings (in progress)
+## Student listings (not on the live demo)
 
-Verified UMD students will be able to post items. It is off unless
-`LISTINGS_ENABLED=1` on Postgres, and is not on the live demo: no email is
-delivered and photos are stored on local disk. See
-[deploy/LISTINGS.md](deploy/LISTINGS.md).
+The API can take listings from verified UMD students: post up to four photos,
+edit, mark sold, delete, browse with filters, report, and delete the account. A
+worker embeds each new listing from a job queue in Postgres, so it appears in
+search without a restart or index rebuild. Measured on one machine with an idle
+worker polling every second, posting to searchable took a median 0.80 s and at
+most 1.24 s over 30 listings ([results/listing_searchable.md](results/listing_searchable.md));
+a hosted worker on a schedule would be much slower.
+
+It is off unless `LISTINGS_ENABLED=1` on Postgres. There is no frontend for it
+yet, no email is delivered and photos are stored on local disk.
+[deploy/LISTINGS.md](deploy/LISTINGS.md) covers running it, what is missing and
+the known weaknesses.
 
 ## Running it
 
@@ -293,7 +301,7 @@ pytest
 
 The tests need no data files, model download or `.env`. They use a temporary
 database, a fake encoder and a tiny FAISS index. To run them on Postgres as well,
-including the pgvector search and the import, point `TEST_DATABASE_URL` at an
+including the pgvector search, the import and student listings, point `TEST_DATABASE_URL` at an
 empty database whose name ends in `_test` (the tests drop its tables):
 
 ```bash
