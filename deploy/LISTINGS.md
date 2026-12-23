@@ -147,6 +147,8 @@ egress charges were not looked up.
 
 ## Email
 
+Match alerts use the same `send_email`: see [ALERTS.md](ALERTS.md).
+
 - **Resend:** free plan of 3,000 a month and 100 a day. It only sends to your
   own address until you verify a domain you own, and **a domain costs money**.
 - **Gmail with an app password:** no domain needed; up to 500 emails a day. Needs

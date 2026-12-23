@@ -224,6 +224,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/saved-searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mine */
+        get: operations["mine_saved_searches_get"];
+        put?: never;
+        /**
+         * Create
+         * @description Keeps the photo's vector, not the photo.
+         */
+        post: operations["create_saved_searches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-searches/{search_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete */
+        delete: operations["delete_saved_searches__search_id__delete"];
+        options?: never;
+        head?: never;
+        /** Switch */
+        patch: operations["switch_saved_searches__search_id__patch"];
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -235,6 +274,24 @@ export interface paths {
         put?: never;
         /** Search */
         post: operations["search_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ask */
+        get: operations["ask_unsubscribe_get"];
+        put?: never;
+        /** Unsubscribe */
+        post: operations["unsubscribe_unsubscribe_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -323,6 +380,21 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** Body_create_saved_searches_post */
+        Body_create_saved_searches_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Max Price Cents */
+            max_price_cents?: number | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
         /** Body_search_search_post */
         Body_search_search_post: {
             /**
@@ -357,6 +429,10 @@ export interface components {
         };
         /** Health */
         Health: {
+            /** Alerts */
+            alerts: boolean;
+            /** Alerts Live */
+            alerts_live: boolean;
             /** Indexed */
             indexed: number;
             /** Listings */
@@ -475,6 +551,27 @@ export interface components {
         ReportRequest: {
             /** Reason */
             reason: string;
+        };
+        /** SavedSearchOut */
+        SavedSearchOut: {
+            /** Active */
+            active: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Max Price Cents */
+            max_price_cents: number | null;
+            /** Name */
+            name: string;
+        };
+        /** SavedSearchUpdate */
+        SavedSearchUpdate: {
+            /** Active */
+            active: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -962,6 +1059,123 @@ export interface operations {
             };
         };
     };
+    mine_saved_searches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedSearchOut"][];
+                };
+            };
+        };
+    };
+    create_saved_searches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_create_saved_searches_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedSearchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_saved_searches__search_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    switch_saved_searches__search_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedSearchUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedSearchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_search_post: {
         parameters: {
             query?: {
@@ -985,6 +1199,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductResult"][] | components["schemas"]["GroupedResults"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_unsubscribe_get: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsubscribe_unsubscribe_post: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
                 };
             };
             /** @description Validation Error */

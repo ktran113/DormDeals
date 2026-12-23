@@ -260,11 +260,33 @@ on local disk.
 [deploy/LISTINGS.md](deploy/LISTINGS.md) covers running it, what is missing and
 the known weaknesses.
 
+## Match alerts (not on the live demo)
+
+A verified user can save a photo search, to be emailed once when a student posts
+a matching item. **No email provider is chosen, so nothing is delivered**, and it
+is off unless `ALERTS_ENABLED=1`. [deploy/ALERTS.md](deploy/ALERTS.md) covers
+running it, why a duplicate email is still possible and what is missing.
+
+The match threshold, 0.825 cosine similarity, was chosen on half of the held-out
+products and measured on the other half
+([results/alert_threshold.md](results/alert_threshold.md)):
+
+| 1,183 matching and 1,398,306 non-matching pairs | |
+|---|---|
+| recall: matching pairs that would alert | 0.346 |
+| non-matching pairs that would alert | 0.000085 |
+| same, among products of the same type | 0.0026 |
+
+It favours few false alerts and so misses most matches. **Amazon photos may not
+represent student photos**, and none have been measured. On one machine with a
+fake mailer and the worker polling every second, posting to the send call took a
+median 0.67 s over 30 listings ([results/alert_delay.md](results/alert_delay.md)).
+
 ## New frontend (not live)
 
 [`web/`](web/) is a React and TypeScript app (Vite, React Router, TanStack Query)
 with API types generated from the backend's OpenAPI schema. It covers search,
-accounts and listings, except "my listings". The live site is still the plain
+accounts, listings and saved searches, except "my listings". The live site is still the plain
 JavaScript one in `frontend/`. How to run and test it, and how to switch over:
 [web/README.md](web/README.md).
 
@@ -298,6 +320,7 @@ python scripts/evaluate.py --encoder siglip --label siglip \
     --index ../data/products_siglip.index \
     --id-map ../data/id_map_siglip.npy   # SigLIP: writes results/eval_siglip.md
 python scripts/bench_latency.py  # writes results/bench_latency.md
+python scripts/alert_threshold.py  # writes results/alert_threshold.md
 ```
 
 ## Tests
@@ -357,5 +380,5 @@ scales to zero when idle. See [deploy/AZURE.md](deploy/AZURE.md).
 - **Tests use a fake encoder and a tiny index**, so they do not check the
   real model, the real index or retrieval quality. `evaluate.py` does that, by
   hand.
-- **Marketplace alerts are not built.** The catalog is a static Amazon
-  reference set; there is no live local-listing integration yet.
+- **Alerts are built but not live.** No email is delivered, and there is no
+  integration with outside marketplaces.

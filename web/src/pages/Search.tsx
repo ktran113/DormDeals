@@ -4,8 +4,9 @@ import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, ApiError, unwrap, type Schemas } from "../api/client";
 import { MAX_PHOTO_BYTES, PHOTO_TYPES } from "../api/config";
-import { useListingsStatus } from "../api/health";
+import { useHealth, useListingsStatus } from "../api/health";
 import { ListingPhoto } from "../components/Photo";
+import { SaveSearch } from "../components/SaveSearch";
 import { ErrorMessage, useSlow } from "../components/States";
 import { AREAS, CONDITIONS, label } from "../labels";
 import { formatPrice } from "../money";
@@ -42,6 +43,7 @@ export function Search() {
   const run = useMutation({ mutationFn: search });
   const slow = useSlow(run.isPending);
   const [sampleError, setSampleError] = useState<Error | null>(null);
+  const health = useHealth().data;
 
   function choose(file: File | undefined) {
     // a new photo mid-search would sit next to the old photo's results
@@ -139,6 +141,14 @@ export function Search() {
             </button>
           ))}
         </div>
+        {/* keyed, so that another photo gets an empty form */}
+        {health?.alerts && photo && (
+          <SaveSearch
+            key={`${photo.name} ${photo.size} ${photo.lastModified}`}
+            photo={photo}
+            live={health.alerts_live === true}
+          />
+        )}
       </section>
 
       <section ref={resultsTop} aria-label="Search results">

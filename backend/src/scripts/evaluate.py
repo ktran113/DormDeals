@@ -19,7 +19,6 @@ scoring. Reports recall@1/5/10 and MRR.
 
 import argparse
 import json
-import re
 import random
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -32,11 +31,11 @@ import torch
 sys.path.insert(0, str(Path(__file__).parent.parent))  #allow flat imports from src/
 
 from database import SessionLocal
-from download_products import KEYWORDS
 from embeddings import gen_embeddings, model, processor
 from imgcache import fetch
 from metrics import metrics, rank_hits
 from models import Product
+from product_type import product_type
 
 DATA_DIR = Path(__file__).parent.parent.parent / "data"
 RESULTS_DIR = Path(__file__).parent.parent.parent.parent / "results"
@@ -218,26 +217,6 @@ def evaluate(n, seed, k, index_path, id_map_path, encoder_name):
 #is served by a different lamp. Type consistency measures that instead, using
 #the same keyword vocabulary the catalog was built from.
 #
-#Earliest mention wins, with longer keywords breaking ties. Listing titles put
-#the head noun before the compatibility blurb, so "longest match" would type
-#an organizing tray as a refrigerator on the strength of "fits your
-#refrigerator". Still approximate: accessories inherit the appliance they
-#attach to.
-_TYPE_RE = [(t, re.compile(r"\b" + re.escape(t) + r"\b", re.I)) for t in set(KEYWORDS)]
-
-
-def product_type(title):
-    title = title or ""
-    best = None
-    for t, rx in _TYPE_RE:
-        m = rx.search(title)
-        if m:
-            key = (m.start(), -len(t))
-            if best is None or key < best[0]:
-                best = (key, t)
-    return best[1] if best else None
-
-
 def type_metrics(records, titles, seed=11):
     """Same-type rate in the top 5, against a random-draw baseline.
 

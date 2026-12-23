@@ -1,0 +1,160 @@
+{
+ "date": "2026-12-23",
+ "machine": "macOS-13.3-arm64-arm-64bit-Mach-O",
+ "cpus": 8,
+ "worker_poll_s": 1.0,
+ "check_every_s": 0.05,
+ "send_calls_per_listing": 1,
+ "runs": [
+  {
+   "listing": 2,
+   "photo": "chair.jpg",
+   "email_s": 0.4898201659962069
+  },
+  {
+   "listing": 3,
+   "photo": "headphones.jpg",
+   "email_s": 0.7062316660012584
+  },
+  {
+   "listing": 4,
+   "photo": "backpack.jpg",
+   "email_s": 0.8063430839974899
+  },
+  {
+   "listing": 5,
+   "photo": "chair.jpg",
+   "email_s": 0.5811326669936534
+  },
+  {
+   "listing": 6,
+   "photo": "headphones.jpg",
+   "email_s": 1.1416841250029393
+  },
+  {
+   "listing": 7,
+   "photo": "backpack.jpg",
+   "email_s": 0.34961266702157445
+  },
+  {
+   "listing": 8,
+   "photo": "chair.jpg",
+   "email_s": 0.39629829200566746
+  },
+  {
+   "listing": 9,
+   "photo": "headphones.jpg",
+   "email_s": 0.35203025001101196
+  },
+  {
+   "listing": 10,
+   "photo": "backpack.jpg",
+   "email_s": 0.8084969579940662
+  },
+  {
+   "listing": 11,
+   "photo": "chair.jpg",
+   "email_s": 1.099047541996697
+  },
+  {
+   "listing": 12,
+   "photo": "headphones.jpg",
+   "email_s": 0.7066204590082634
+  },
+  {
+   "listing": 13,
+   "photo": "backpack.jpg",
+   "email_s": 0.7671092920063529
+  },
+  {
+   "listing": 14,
+   "photo": "chair.jpg",
+   "email_s": 0.46436537499539554
+  },
+  {
+   "listing": 15,
+   "photo": "headphones.jpg",
+   "email_s": 0.7576210839906707
+  },
+  {
+   "listing": 16,
+   "photo": "backpack.jpg",
+   "email_s": 0.4152874999854248
+  },
+  {
+   "listing": 17,
+   "photo": "chair.jpg",
+   "email_s": 0.5235740419884678
+  },
+  {
+   "listing": 18,
+   "photo": "headphones.jpg",
+   "email_s": 0.9282959580013994
+  },
+  {
+   "listing": 19,
+   "photo": "backpack.jpg",
+   "email_s": 0.4844276249932591
+  },
+  {
+   "listing": 20,
+   "photo": "chair.jpg",
+   "email_s": 0.3005815419892315
+  },
+  {
+   "listing": 21,
+   "photo": "headphones.jpg",
+   "email_s": 1.119069332984509
+  },
+  {
+   "listing": 22,
+   "photo": "backpack.jpg",
+   "email_s": 1.2095867499883752
+  },
+  {
+   "listing": 23,
+   "photo": "chair.jpg",
+   "email_s": 0.5224005829950329
+  },
+  {
+   "listing": 24,
+   "photo": "headphones.jpg",
+   "email_s": 0.46084945800248533
+  },
+  {
+   "listing": 25,
+   "photo": "backpack.jpg",
+   "email_s": 0.601888917008182
+  },
+  {
+   "listing": 26,
+   "photo": "chair.jpg",
+   "email_s": 0.7019960000179708
+  },
+  {
+   "listing": 27,
+   "photo": "headphones.jpg",
+   "email_s": 0.8420707910263445
+  },
+  {
+   "listing": 28,
+   "photo": "backpack.jpg",
+   "email_s": 0.6409729580045678
+  },
+  {
+   "listing": 29,
+   "photo": "chair.jpg",
+   "email_s": 0.6408775419986341
+  },
+  {
+   "listing": 30,
+   "photo": "headphones.jpg",
+   "email_s": 1.0100377920025494
+  },
+  {
+   "listing": 31,
+   "photo": "backpack.jpg",
+   "email_s": 0.7431981250119861
+  }
+ ]
+}

@@ -24,6 +24,10 @@ page on the same computer: from a phone, "localhost" is the phone.
 The listing screens appear only when the API runs with `LISTINGS_ENABLED=1` on
 Postgres, with the worker running ([../deploy/LISTINGS.md](../deploy/LISTINGS.md)).
 
+Saved searches appear when the API also runs with `ALERTS_ENABLED=1`
+([../deploy/ALERTS.md](../deploy/ALERTS.md)). The landing page mentions alerts
+only when `/health` reports `alerts_live`, which needs a real mailer.
+
 ## Check it
 
 ```bash

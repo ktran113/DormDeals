@@ -63,7 +63,8 @@ def test_k_range(client, k, status):
 
 def test_health_counts_the_searchable_products(client):
     assert client.get("/health").json() == {"status": "ok", "indexed": 3,
-                                            "listings": main.LISTINGS_ENABLED}
+                                            "listings": main.LISTINGS_ENABLED,
+                                            "alerts": main.alerts.ENABLED, "alerts_live": False}
 
 
 def test_no_database_connection_is_held_during_inference(client, db):

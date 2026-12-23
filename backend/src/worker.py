@@ -1,7 +1,8 @@
 """
-Embeds new listings, so that they appear in search.
+Embeds new listings, so that they appear in search, and sends match alerts.
 
-Run from backend/src/, with the same DATABASE_URL and PHOTO_DIR as the API:
+Run from backend/src/, with the same DATABASE_URL, PHOTO_DIR and alert settings as the API.
+With alerts on it also needs the API's JWT_SECRET_KEY, to sign unsubscribe links:
 
     python worker.py            #keeps polling, for an always-on worker
     python worker.py --drain    #empties the queue and exits, for a scheduled job
@@ -11,6 +12,7 @@ import argparse
 import logging
 import time
 
+import alerts
 import jobs
 import photos
 from database import IS_POSTGRES
@@ -42,6 +44,7 @@ def main():
 
     if not IS_POSTGRES:
         raise SystemExit("The worker needs a Postgres DATABASE_URL.")
+    alerts.check_settings()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     #a polling worker loads now; a drain run loads only if there is a job, so
     #that a scheduled run with an empty queue stays short
