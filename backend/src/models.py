@@ -105,6 +105,14 @@ class UserVerification(Base):
     verified_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 
+class UserActivity(Base):
+    """When a user last made a logged-in request, to the nearest day."""
+    __tablename__ = "user_activity"
+
+    user_id = user_key(primary_key=True, autoincrement=False)
+    last_seen_at = Column(DateTime, nullable=False)
+
+
 class EmailToken(Base):
     __tablename__ = "email_tokens"
 
@@ -180,7 +188,9 @@ class Job(Base):
     run_after = Column(DateTime, nullable=False, default=datetime.utcnow)
     locked_at = Column(DateTime)
     claim_token = Column(String(32))  #which claim of the job is the current one
-    last_error = Column(Text)
+    last_error = Column(Text)  #the error's type and place, never its message
+    failed_at = Column(DateTime)
+    request_id = Column(String(32))  #of the request that led to the job, for the logs
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 
@@ -237,4 +247,6 @@ class AlertDelivery(Base):
     status = Column(String, nullable=False, default="queued", server_default="queued")
     reserved_at = Column(DateTime)  #when it last took a place in the daily limit
     sent_at = Column(DateTime)
+    #whether the mailer in use at the time really delivers (mailer.DELIVERS)
+    delivered = Column(Boolean, nullable=False, default=False, server_default=false())
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
