@@ -94,6 +94,7 @@ deleted.
 | `QUEUE_STUCK_MINUTES` | 60 | keep it well above the worker's schedule |
 | `JOB_FAILURE_LIMIT` | 3 | failed jobs in 24 hours |
 | `STATS_LOG_SECONDS` | 300 | how often a summary line may be written |
+| `QUEUE_CHECK_LIMIT` | 10 | `/health/queue` calls per client address per minute. It is public, and callers from many addresses are not held back |
 
 ## Merging and deploying
 

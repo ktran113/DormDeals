@@ -151,7 +151,9 @@ if LISTINGS_ENABLED:
     #for the daily check, so public and without details. Without listings there
     #is no queue, and no such route
     @app.get("/health/queue", responses={503: {"description": "Stuck or failing"}})
-    def queue_health():
+    def queue_health(http: Request):
+        #public and several counts a call, so limited
+        ratelimit.take(f"queue:{ratelimit.client_ip(http)}", ratelimit.QUEUE_CHECKS)
         found = stats.problems(stats.queue())
         return JSONResponse({"status": "unhealthy" if found else "ok"},
                             status_code=503 if found else 200)

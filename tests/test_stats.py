@@ -12,6 +12,7 @@ import jobs
 import logs
 import mailer
 import photos
+import ratelimit
 import stats
 from auth import create_access_token
 from conftest import pad, postgres_only
@@ -98,6 +99,11 @@ def test_a_healthy_queue(client, db, listing):
     add_job(db, listing)
     response = client.get("/health/queue")
     assert (response.status_code, response.json()) == (200, {"status": "ok"})
+
+
+def test_the_queue_check_is_limited_per_client(client, db, monkeypatch):
+    monkeypatch.setattr(ratelimit, "QUEUE_CHECKS", (2, 60))
+    assert [client.get("/health/queue").status_code for _ in range(3)] == [200, 200, 429]
 
 
 def test_a_waiting_job_means_stuck_only_after_an_hour(client, db, listing):

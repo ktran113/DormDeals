@@ -26,6 +26,7 @@ EMAILS_PER_CLIENT = _limit("EMAIL_CLIENT_LIMIT", 30, 60 * 60)
 POSTS = _limit("POST_LIMIT", 20, 60 * 60)  #per account, attempts included
 SAVES = _limit("SAVE_SEARCH_LIMIT", 20, 60 * 60)  #per account, attempts included
 SEARCHES = _limit("SEARCH_LIMIT", 300, 60)  #per client address
+QUEUE_CHECKS = _limit("QUEUE_CHECK_LIMIT", 10, 60)  #per client address
 
 MAX_KEYS = 10_000
 _hits = {}  #key -> (window, hit times)
