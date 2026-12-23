@@ -1,6 +1,6 @@
 import pytest
 
-from metrics import metrics
+from metrics import metrics, rank_hits
 
 
 def test_hand_worked_example():
@@ -19,3 +19,14 @@ def test_hand_worked_example():
 def test_rank_on_the_cut_counts():
     assert metrics([{"rank": 5}], k=10)["recall@5"] == 1.0
     assert metrics([{"rank": 6}], k=10)["recall@5"] == 0.0
+
+
+def test_rank_is_one_based_and_counts_positions_in_order():
+    id_map = [10, 20, 30]  #index position -> product id
+    assert rank_hits([2, 0, 1], id_map, 30) == ([30, 10, 20], 1)
+    assert rank_hits([2, 0, 1], id_map, 20) == ([30, 10, 20], 3)
+
+
+def test_rank_ignores_padding_and_misses():
+    #without the filter, -1 would read as the last product and count as a hit
+    assert rank_hits([0, -1, -1], [10, 20, 30], 30) == ([10], None)

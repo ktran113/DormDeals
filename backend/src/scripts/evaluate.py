@@ -35,7 +35,7 @@ from database import SessionLocal
 from download_products import KEYWORDS
 from embeddings import gen_embeddings, model, processor
 from imgcache import fetch
-from metrics import metrics
+from metrics import metrics, rank_hits
 from models import Product
 
 DATA_DIR = Path(__file__).parent.parent.parent / "data"
@@ -195,13 +195,13 @@ def evaluate(n, seed, k, index_path, id_map_path, encoder_name):
                     skipped["near_dup"] += 1
                     continue
 
-                hits = [int(id_map[p]) for p in positions[row] if p != -1]
+                hits, rank = rank_hits(positions[row], id_map, pid)
                 records.append({
                     "product_id": pid,
                     "variant": variant,
                     "url": url,
                     "self_sim": round(self_sim, 4),
-                    "rank": hits.index(pid) + 1 if pid in hits else None,
+                    "rank": rank,
                     "hits": hits,
                 })
 
