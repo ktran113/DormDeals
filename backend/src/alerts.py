@@ -133,9 +133,11 @@ def _reserve(delivery_id):
                     or_(SavedSearch.max_price_cents.is_(None),
                         SavedSearch.max_price_cents >= Listing.price_cents))\
             .first()
+        #skipped counts too if it had a place: an attempt whose reply was lost may
+        #have arrived. Never reserved means reserved_at is NULL, which never counts
         sent_today = db.query(func.count(AlertDelivery.id))\
             .filter(AlertDelivery.user_id == user_id, AlertDelivery.id != delivery_id,
-                    AlertDelivery.status.in_(("sending", "sent")),
+                    AlertDelivery.status.in_(("sending", "sent", "skipped")),
                     AlertDelivery.reserved_at > now - timedelta(days=1)).scalar()
         if not ENABLED or row is None or sent_today >= DAILY_LIMIT:
             delivery.status = "skipped"

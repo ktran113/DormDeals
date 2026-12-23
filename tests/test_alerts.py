@@ -13,11 +13,13 @@ import pytest
 from fastapi import HTTPException
 from PIL import Image
 from sqlalchemy import text
+from starlette.requests import Request
 
 import alerts
 import jobs
 import mailer
 import photos
+import ratelimit
 import saved_searches
 from auth import create_access_token
 from conftest import pad, postgres_only
@@ -463,3 +465,114 @@ def test_owner_account_deleted_during_matching(client, db, ada, bob, search, sto
             wait_for_blocked(1)
         assert future.result(timeout=10) is False
     assert db.query(AlertDelivery).count() == 0 and db.query(Job).count() == 0
+
+
+#each of these deletes an account that holds its user row but has not yet
+#cascaded. Without the user lock, the other side deadlocks or does not wait
+def test_lock_then_delete_during_matching(client, db, ada, bob, search, store):
+    search(bob[0])
+    post(client, ada[1])
+    claimed = jobs.claim()
+    with ThreadPoolExecutor(1) as pool:
+        with engine.begin() as deleting:
+            deleting.execute(text("SELECT id FROM users WHERE id = :id FOR UPDATE"),
+                             {"id": bob[0]})
+            future = pool.submit(jobs.complete, *claimed, pad([1, 0]).tobytes())
+            wait_for_blocked(1)
+            deleting.execute(text("DELETE FROM users WHERE id = :id"), {"id": bob[0]})
+        assert future.result(timeout=10) is True
+    assert db.query(AlertDelivery).count() == 0
+
+
+def test_lock_then_delete_before_sending(client, db, ada, bob, search, outbox, store):
+    search(bob[0])
+    post(client, ada[1])
+    jobs.run_once(encode, store)
+    delivery_id = db.query(AlertDelivery.id).scalar()
+    db.commit()
+    with ThreadPoolExecutor(1) as pool:
+        with engine.begin() as deleting:
+            deleting.execute(text("SELECT id FROM users WHERE id = :id FOR UPDATE"),
+                             {"id": bob[0]})
+            future = pool.submit(alerts.send, delivery_id)
+            wait_for_blocked(1)
+            deleting.execute(text("DELETE FROM users WHERE id = :id"), {"id": bob[0]})
+        future.result(timeout=10)
+    assert outbox == []
+
+
+def test_a_send_waits_for_another_reservation(client, db, ada, bob, search, monkeypatch,
+                                              outbox, store):
+    monkeypatch.setattr(alerts, "DAILY_LIMIT", 1)
+    search(bob[0])
+    for _ in range(2):
+        post(client, ada[1])
+    for _ in range(2):
+        jobs.run_once(encode, store)  #the embeddings, queued before either email
+    first, second = [i for i, in db.query(AlertDelivery.id).order_by(AlertDelivery.id)]
+    db.commit()
+    with ThreadPoolExecutor(1) as pool:
+        with engine.begin() as other:  #another worker, halfway through reserving
+            other.execute(text("SELECT id FROM users WHERE id = :id FOR NO KEY UPDATE"),
+                          {"id": bob[0]})
+            other.execute(text("UPDATE alert_deliveries SET status = 'sending', "
+                               "reserved_at = :now WHERE id = :id"),
+                          {"now": datetime.utcnow(), "id": first})
+            future = pool.submit(alerts.send, second)
+            wait_for_blocked(1)
+        future.result(timeout=10)
+    assert outbox == [] and statuses(db) == ["sending", "skipped"]
+
+
+def test_an_email_being_retried_keeps_its_place(client, db, ada, bob, search, monkeypatch,
+                                                store):
+    monkeypatch.setattr(alerts, "DAILY_LIMIT", 1)
+    accepted = []
+
+    def lost_reply(to, subject, body, **kwargs):
+        accepted.append(subject)
+        raise TimeoutError("reply lost")
+
+    monkeypatch.setattr(mailer, "send_email", lost_reply)
+    search(bob[0])
+    first = post(client, ada[1])
+    work(store)
+    post(client, ada[1])
+    work(store)  #while the first is still waiting to be retried
+    assert (len(accepted), statuses(db)) == (1, ["sending", "skipped"])
+
+    #the first is then dropped: it may have arrived, so its place stays taken
+    db.query(Listing).filter(Listing.id == first).update({Listing.status: "sold"})
+    db.commit()
+    due(db)
+    work(store)
+    post(client, ada[1])
+    work(store)
+    assert (len(accepted), statuses(db)) == (1, ["skipped"] * 3)
+
+
+def test_alerts_switched_off_drop_queued_emails(client, db, ada, bob, search, monkeypatch,
+                                                outbox, store):
+    search(bob[0])
+    post(client, ada[1])
+    jobs.run_once(encode, store)
+    monkeypatch.setattr(alerts, "ENABLED", False)
+    work(store)
+    assert outbox == [] and statuses(db) == ["skipped"]
+
+
+def test_saving_is_rate_limited(client, ada, bob, fake_encoder, monkeypatch):
+    monkeypatch.setattr(ratelimit, "SAVES", (2, 3600))
+    assert [save(client, ada[1]).status_code for _ in range(3)] == [201, 201, 429]
+    assert save(client, bob[1]).status_code == 201  #per account
+
+
+@pytest.mark.parametrize("who, status", [(None, 401), ("eve", 403)])
+def test_the_upload_is_not_read_until_the_caller_may_save(client, account, monkeypatch,
+                                                         who, status):
+    def read(*args, **kwargs):
+        raise AssertionError("the upload was read")
+
+    headers = account(who, verified=False)[1] if who else {}
+    monkeypatch.setattr(Request, "form", read)
+    assert save(client, headers).status_code == status
