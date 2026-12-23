@@ -1,0 +1,26 @@
+# What the server needs. The Docker image and deploy bundle install this file.
+
+# API
+fastapi==0.128.0
+uvicorn[standard]==0.40.0
+python-dotenv==1.2.1
+pydantic==2.12.5
+python-multipart==0.0.32  # required by FastAPI for multipart file uploads (/search)
+
+# Database
+sqlalchemy==2.0.46
+
+# Auth
+python-jose[cryptography]==3.5.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1  # passlib 1.7.4 breaks with bcrypt >= 4.1 (ValueError on hash)
+
+# ML / Embeddings
+transformers==5.0.0  # gen_embeddings relies on v5 get_image_features return type
+torch==2.10.0  # deploy/Dockerfile and ci.yml install the CPU wheel of this version
+Pillow==13.0.0
+numpy==2.4.1
+faiss-cpu==1.9.0.post1  # NOTE: on macOS, torch + faiss-cpu each bundle libomp; see README/CLAUDE.md
+
+# HTTP
+requests==2.32.5

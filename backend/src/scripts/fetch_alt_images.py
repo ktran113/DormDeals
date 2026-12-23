@@ -66,7 +66,7 @@ def fetch_alts():
             wanted = {
                 asin: pid for pid, asin in
                 db.query(Product.id, Product.asin)
-                  .filter(Product.category == category, Product.alt_image_urls == None)
+                  .filter(Product.category == category, Product.alt_image_urls == None)  # noqa: E711
                   .all()
             }
             if not wanted:

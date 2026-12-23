@@ -35,6 +35,7 @@ from database import SessionLocal
 from download_products import KEYWORDS
 from embeddings import gen_embeddings, model, processor
 from imgcache import fetch
+from metrics import metrics, rank_hits
 from models import Product
 
 DATA_DIR = Path(__file__).parent.parent.parent / "data"
@@ -194,13 +195,13 @@ def evaluate(n, seed, k, index_path, id_map_path, encoder_name):
                     skipped["near_dup"] += 1
                     continue
 
-                hits = [int(id_map[p]) for p in positions[row] if p != -1]
+                hits, rank = rank_hits(positions[row], id_map, pid)
                 records.append({
                     "product_id": pid,
                     "variant": variant,
                     "url": url,
                     "self_sim": round(self_sim, 4),
-                    "rank": hits.index(pid) + 1 if pid in hits else None,
+                    "rank": rank,
                     "hits": hits,
                 })
 
@@ -266,14 +267,6 @@ def type_metrics(records, titles, seed=11):
     r_mean, r_any5, _ = measure(lambda r: rng.sample(pool, 5))
     return {"n": n, "mean": mean, "any5": any5,
             "rand_mean": r_mean, "rand_any5": r_any5}
-
-
-def metrics(rows, k):
-    ranks = [r["rank"] for r in rows]
-    out = {"n": len(rows), "MRR": sum(1.0 / r for r in ranks if r) / len(ranks)}
-    for cut in sorted({1, 5, k}):
-        out[f"recall@{cut}"] = sum(1 for r in ranks if r and r <= cut) / len(ranks)
-    return out
 
 
 def report(records, meta, label, titles):

@@ -15,7 +15,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))  #allow flat imports from src/
 
 from database import SessionLocal
-from models import Product
 from download_products import BASE_URL, BATCH_SIZE, stream_jsonl, get_best_image, parse_price, process_batch
 
 SOURCE_CATEGORY = "Home_and_Kitchen"

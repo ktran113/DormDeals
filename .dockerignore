@@ -1,0 +1,8 @@
+# for builds from the repo root (CI); deploy.sh builds from deploy/bundle/
+.git
+.env
+**/.env
+.venv
+backend/data
+deploy/bundle
+**/__pycache__

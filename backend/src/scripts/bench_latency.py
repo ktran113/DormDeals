@@ -2,8 +2,8 @@
 Latency benchmark for /search, before vs after the event-loop fix.
 
 Runs the same request grid against two servers:
-  baseline  main_baseline:app  — CLIP inline in `async def`, N+1 result queries
-  current   main:app           — CLIP via run_in_threadpool, single IN query
+  baseline  main_baseline:app  — SigLIP inline in `async def`, N+1 result queries
+  current   main:app           — SigLIP via run_in_threadpool, single IN query
 
 Concurrency is the whole point. A blocked event loop is invisible when one
 request is in flight and severe when sixteen are, so a single-threaded
@@ -35,7 +35,7 @@ DATA_DIR = SRC_DIR.parent / "data"
 RESULTS_DIR = SRC_DIR.parent.parent / "results"
 
 BUILDS = [("baseline", "main_baseline:app", 8801), ("current", "main:app", 8802)]
-STARTUP_TIMEOUT = 300  #CLIP load dominates; it is slow on a cold page cache
+STARTUP_TIMEOUT = 300  #model load dominates; it is slow on a cold page cache
 
 
 def query_image() -> bytes:
@@ -135,8 +135,8 @@ def bench_build(name, target, port, blob, levels, n_requests, warmup):
 
 def report(results, levels):
     lines = ["# /search latency — before vs after", "",
-             "`baseline` runs CLIP inline in an `async def` and issues one DB query per "
-             "result. `current` moves CLIP to a threadpool and batches the lookup into a "
+             "`baseline` runs SigLIP inline in an `async def` and issues one DB query per "
+             "result. `current` moves SigLIP to a threadpool and batches the lookup into a "
              "single `IN` query.", "",
              "Servers were benchmarked sequentially on the same machine, never "
              "concurrently, so they never competed for cores.", "",

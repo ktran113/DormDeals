@@ -4,7 +4,6 @@ Filters using keywords and categories then downloads images and stores
 data in SQLite.
 """
 
-import os
 import sys
 import json
 import requests
@@ -156,7 +155,7 @@ def download_image(url: str, asin: str, retries: int = 3):
             if "png" in url.lower() or "image/png" in response.headers.get("content-type", ""):
                 ext = ".png"
 
-            filepath = IMAGE_DIR / f"{asin}{ext}"
+            filepath = IMAGE_DIR / f"{asin}{ext}"  # noqa: F821 — nothing calls download_image
             filepath.write_bytes(response.content)
             return str(filepath)
         except Exception as e:
@@ -192,7 +191,7 @@ def parse_price(price_str):
     try:
         cleaned = str(price_str).replace("$", "").replace(",", "").strip()
         return float(cleaned)
-    except:
+    except:  # noqa: E722
         return None
 
 

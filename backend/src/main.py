@@ -1,10 +1,12 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException, Query
+from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Depends
 from fastapi.concurrency import run_in_threadpool
 from typing import List, Optional
+from contextlib import asynccontextmanager
+import anyio
 import numpy as np
 import faiss
 import torch
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, UnidentifiedImageError
 from io import BytesIO
 import os
 from pathlib import Path
@@ -16,11 +18,55 @@ from sqlalchemy.orm import defer
 from auth import hash_password, verify_password, create_access_token
 from database import SessionLocal, init_db
 from models import User, Product
-from embeddings_siglip import gen_embeddings
+from embeddings_siglip import gen_embeddings, load_model
+
+DATA_DIR = Path(__file__).parent.parent / "data"
+FRONTEND_DIR = Path(__file__).parent.parent.parent / "frontend"
+
+faiss_index = None
+id_map = None
+
+#48 MP phone photos (8064x6048) fit under both limits
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+MAX_IMAGE_PIXELS = 60_000_000
+#Pillow only tries these parsers, so a file cannot reach any of its many others.
+#The JPEG one also reads the multi-picture (MPO) photos some phones save.
+ACCEPTED_FORMATS = ("JPEG", "PNG", "WEBP", "GIF")
+#larger images are scaled down. A 12 MP phone photo (4032x3024) is left as is,
+#and the encoder resizes everything to 224x224 anyway.
+MAX_WORKING_EDGE = 4096
+#a 60 MP image needs hundreds of MB while it is decoded, so one at a time
+decode_limiter = anyio.CapacityLimiter(1)
+
+@asynccontextmanager
+async def lifespan(app):
+    global faiss_index, id_map
+
+    init_db()
+    print("Database initialized!")
+
+    #load now so the first search doesn't pay for it
+    load_model()
+    print("SigLIP model ready!")
+
+    #load FAISS index and id map
+    print("Loading FAISS index...")
+    faiss_index = faiss.read_index(str(DATA_DIR / "products_siglip.index"))
+    id_map = np.load(str(DATA_DIR / "id_map_siglip.npy"))
+    print(f"FAISS index loaded ({faiss_index.ntotal} vectors)")
+    yield
+
+#the encoder and index are dependencies so tests can swap in fakes
+def get_encoder():
+    return gen_embeddings
+
+def get_index():
+    return faiss_index, id_map
 
 app = FastAPI(
     title = "DormDeals",
-    version = "0.1.0"
+    version = "0.1.0",
+    lifespan = lifespan
 )
 
 #the frontend on Vercel is a different origin, so it has to be named here.
@@ -43,28 +89,6 @@ app.add_middleware(
 #at 16 concurrent requests thrashes 8 cores and sent p95 to 7.8s — worse than
 #doing the work inline. Serving wants many small inferences, not few wide ones.
 torch.set_num_threads(1)
-
-DATA_DIR = Path(__file__).parent.parent / "data"
-FRONTEND_DIR = Path(__file__).parent.parent.parent / "frontend"
-
-faiss_index = None
-id_map = None
-
-@app.on_event("startup")
-def startup():
-    global faiss_index, id_map
-
-    init_db()
-    print("Database initialized!")
-
-    #SigLIP is already loaded at module level by embeddings_siglip
-    print("SigLIP model ready!")
-
-    #load FAISS index and id map
-    print("Loading FAISS index...")
-    faiss_index = faiss.read_index(str(DATA_DIR / "products_siglip.index"))
-    id_map = np.load(str(DATA_DIR / "id_map_siglip.npy"))
-    print(f"FAISS index loaded ({faiss_index.ntotal} vectors)")
 
 #response models
 class RegisterRequest(BaseModel):
@@ -90,10 +114,44 @@ class ProductResult(BaseModel):
     category: Optional[str]
     score: float
 
+def decode_upload(contents):
+    """Turn uploaded bytes into an upright RGB image, or raise a 4xx."""
+    if not contents:
+        raise HTTPException(400, "The file is empty.")
+    if len(contents) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            413, f"The file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
+
+    wrong_type = "Upload a JPEG, PNG, WEBP or GIF image."
+    too_many_pixels = f"The image is over {MAX_IMAGE_PIXELS // 1_000_000} megapixels."
+    try:
+        #open() only reads the header, so size and format are known before decoding
+        img = Image.open(BytesIO(contents), formats=ACCEPTED_FORMATS)
+        width, height = img.size
+        if width * height > MAX_IMAGE_PIXELS:
+            raise HTTPException(413, too_many_pixels)
+        #shrink before rotating and converting, which each copy the whole image
+        if max(img.size) > MAX_WORKING_EDGE:
+            if img.mode in ("1", "P"):
+                img = img.convert("RGB")  #these would otherwise resize without smoothing
+            img.thumbnail((MAX_WORKING_EDGE, MAX_WORKING_EDGE))
+        #phones store photos sideways and record the rotation in EXIF
+        return ImageOps.exif_transpose(img).convert("RGB")
+    except HTTPException:
+        raise
+    except Image.DecompressionBombError:
+        raise HTTPException(413, too_many_pixels)
+    except UnidentifiedImageError:
+        raise HTTPException(400, wrong_type)
+    except Exception:
+        #Pillow raises several unrelated types on damaged files
+        raise HTTPException(400, "The image is damaged and could not be read.")
+
 #endpoints!!!
 @app.get("/health")
-def health():
-    return {"status": "ok", "indexed": int(faiss_index.ntotal) if faiss_index else 0}
+def health(loaded = Depends(get_index)):
+    index, _ = loaded
+    return {"status": "ok", "indexed": int(index.ntotal) if index else 0}
 
 @app.post("/register", response_model=AuthResponse)
 def register(request: RegisterRequest):
@@ -164,19 +222,21 @@ def login(request: LoginRequest):
         db.close()
 
 @app.post("/search", response_model=List[ProductResult])
-async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50)):
-    #open uploaded image
-    contents = await file.read()
-    #phones store photos sideways and record the rotation in EXIF
-    img = ImageOps.exif_transpose(Image.open(BytesIO(contents))).convert("RGB")
+async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
+                 encode = Depends(get_encoder), loaded = Depends(get_index)):
+    index, ids = loaded
+    #one byte past the limit is enough to know the file is too big
+    contents = await file.read(MAX_UPLOAD_BYTES + 1)
+    #off the event loop, so a slow file cannot stall /health and everyone else
+    img = await anyio.to_thread.run_sync(decode_upload, contents, limiter=decode_limiter)
 
     # encoder inference is CPU-heavy; run it off the event loop so other requests aren't blocked
-    embedding = await run_in_threadpool(gen_embeddings, img)
+    embedding = await run_in_threadpool(encode, img)
     query = embedding[np.newaxis, :]
-    scores, positions = faiss_index.search(query, k=k)
+    scores, positions = index.search(query, k=k)
 
     #FAISS pads positions with -1 when it can't fill k results
-    ranked = [(int(id_map[pos]), float(scores[0][i]))
+    ranked = [(int(ids[pos]), float(scores[0][i]))
               for i, pos in enumerate(positions[0]) if pos != -1]
     product_ids = [pid for pid, _ in ranked]
 

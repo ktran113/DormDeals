@@ -2,7 +2,7 @@
 Assembles a self-contained deploy bundle in deploy/bundle/.
 
 The bundle differs from this repo in three ways: the Dockerfile sits at the
-root, it carries serving dependencies only, and it includes the data artifacts
+root, it installs serving dependencies only, and it includes the data artifacts
 that are gitignored here.
 
     python deploy/prepare_deploy.py
@@ -13,31 +13,11 @@ service — auth.py raises on import without it, so the container will not start
 """
 
 import shutil
-import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 BUNDLE = ROOT / "deploy" / "bundle"
 DATA = ROOT / "backend" / "data"
-
-#datasets is a build-time dependency of the download pipeline and pulls in a
-#large tree; the Space only ever serves
-SERVE_REQUIREMENTS = """fastapi
-uvicorn[standard]
-python-dotenv
-pydantic
-python-multipart
-sqlalchemy
-python-jose[cryptography]
-passlib[bcrypt]
-bcrypt==4.0.1
-transformers==5.0.0
-torch
-Pillow
-numpy
-faiss-cpu
-requests
-"""
 
 BUNDLE_README = """# DormDeals
 
@@ -77,7 +57,7 @@ def main():
     #database.py opens dorm_deals.db by name, so the slimmed copy ships as that
     shutil.copy(DATA / "dorm_deals.slim.db", data / "dorm_deals.db")
 
-    (BUNDLE / "requirements.txt").write_text(SERVE_REQUIREMENTS)
+    shutil.copy(ROOT / "requirements-serve.txt", BUNDLE / "requirements-serve.txt")
     (BUNDLE / "README.md").write_text(BUNDLE_README)
 
     size = sum(f.stat().st_size for f in BUNDLE.rglob("*") if f.is_file())

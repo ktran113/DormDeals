@@ -41,7 +41,7 @@ db = SessionLocal()
 # load all products w embeddings
 print(f"Loading embeddings from products.{args.column}")
 products = db.query(Product).filter(
-    column != None,
+    column != None,  # noqa: E711
     column != b''
 ).all()
 db.close()
