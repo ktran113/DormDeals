@@ -1,10 +1,26 @@
 import asyncio
+import time
 from io import BytesIO
 
+import httpx
+import numpy as np
 import pytest
 from PIL import Image
 
 import main
+
+
+@pytest.fixture
+def seen(client):
+    """The images that reach the encoder."""
+    images = []
+
+    def encode(img):
+        images.append(img)
+        return np.array([1, 0], dtype=np.float32)
+
+    main.app.dependency_overrides[main.get_encoder] = lambda: encode
+    return images
 
 
 @pytest.fixture(autouse=True)
@@ -123,3 +139,56 @@ def test_decoding_runs_off_the_event_loop(client, monkeypatch):
     monkeypatch.setattr(main, "decode_upload", spy)
     assert upload(client, image_bytes("PNG")).status_code == 200
     assert on_loop == [False]
+
+
+def test_normal_photos_reach_the_encoder_unchanged(client, seen):
+    photo = Image.effect_noise((4032, 3024), 60).convert("RGB")
+    buffer = BytesIO()
+    photo.save(buffer, format="JPEG")
+
+    assert upload(client, buffer.getvalue()).status_code == 200
+    expected = Image.open(BytesIO(buffer.getvalue())).convert("RGB")
+    assert seen[0].size == (4032, 3024)
+    assert seen[0].tobytes() == expected.tobytes()
+
+
+def test_large_images_are_scaled_down(client, seen, monkeypatch):
+    monkeypatch.setattr(main, "MAX_WORKING_EDGE", 100)
+    assert upload(client, image_bytes("JPEG", size=(400, 200))).status_code == 200
+    assert seen[0].size == (100, 50)
+
+
+def test_large_palette_images_are_smoothed_when_scaled(client, seen, monkeypatch):
+    #one-pixel stripes average to grey; nearest-neighbour would keep black or white
+    stripes = Image.new("L", (400, 400))
+    stripes.putdata([255 * (x % 2) for _ in range(400) for x in range(400)])
+    buffer = BytesIO()
+    stripes.convert("P").save(buffer, format="PNG")
+
+    monkeypatch.setattr(main, "MAX_WORKING_EDGE", 100)
+    assert upload(client, buffer.getvalue()).status_code == 200
+    assert 80 < seen[0].getpixel((50, 50))[0] < 175
+
+
+def test_one_image_is_decoded_at_a_time(client, monkeypatch):
+    real = main.decode_upload
+    active, most = [], []
+
+    def slow(contents):
+        active.append(1)
+        most.append(len(active))
+        time.sleep(0.05)
+        active.pop()
+        return real(contents)
+
+    monkeypatch.setattr(main, "decode_upload", slow)
+    contents = image_bytes("PNG")
+
+    async def four_at_once():
+        transport = httpx.ASGITransport(app=main.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
+            files = {"file": ("p.png", contents, "image/png")}
+            return await asyncio.gather(*(http.post("/search", files=files) for _ in range(4)))
+
+    assert [r.status_code for r in asyncio.run(four_at_once())] == [200] * 4
+    assert max(most) == 1

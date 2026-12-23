@@ -2,6 +2,7 @@ from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Depends
 from fastapi.concurrency import run_in_threadpool
 from typing import List, Optional
 from contextlib import asynccontextmanager
+import anyio
 import numpy as np
 import faiss
 import torch
@@ -31,6 +32,11 @@ MAX_IMAGE_PIXELS = 60_000_000
 #Pillow only tries these parsers, so a file cannot reach any of its many others.
 #The JPEG one also reads the multi-picture (MPO) photos some phones save.
 ACCEPTED_FORMATS = ("JPEG", "PNG", "WEBP", "GIF")
+#larger images are scaled down. A 12 MP phone photo (4032x3024) is left as is,
+#and the encoder resizes everything to 224x224 anyway.
+MAX_WORKING_EDGE = 4096
+#a 60 MP image needs hundreds of MB while it is decoded, so one at a time
+decode_limiter = anyio.CapacityLimiter(1)
 
 @asynccontextmanager
 async def lifespan(app):
@@ -124,6 +130,11 @@ def decode_upload(contents):
         width, height = img.size
         if width * height > MAX_IMAGE_PIXELS:
             raise HTTPException(413, too_many_pixels)
+        #shrink before rotating and converting, which each copy the whole image
+        if max(img.size) > MAX_WORKING_EDGE:
+            if img.mode in ("1", "P"):
+                img = img.convert("RGB")  #these would otherwise resize without smoothing
+            img.thumbnail((MAX_WORKING_EDGE, MAX_WORKING_EDGE))
         #phones store photos sideways and record the rotation in EXIF
         return ImageOps.exif_transpose(img).convert("RGB")
     except HTTPException:
@@ -217,7 +228,7 @@ async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
     #one byte past the limit is enough to know the file is too big
     contents = await file.read(MAX_UPLOAD_BYTES + 1)
     #off the event loop, so a slow file cannot stall /health and everyone else
-    img = await run_in_threadpool(decode_upload, contents)
+    img = await anyio.to_thread.run_sync(decode_upload, contents, limiter=decode_limiter)
 
     # encoder inference is CPU-heavy; run it off the event loop so other requests aren't blocked
     embedding = await run_in_threadpool(encode, img)
