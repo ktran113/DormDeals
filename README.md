@@ -16,7 +16,7 @@ listings, photo match alerts and a React frontend are built but **not live**.
 | | |
 |---|---|
 | Live | photo search, sample photos, accounts (lost on restart) |
-| Built, not live | [listings](#student-listings-not-on-the-live-demo), [match alerts](#match-alerts-not-on-the-live-demo), [React app](#new-frontend-not-live), Postgres and pgvector |
+| Built, not live | [listings](#student-listings-not-on-the-live-demo), [match alerts](#match-alerts-not-on-the-live-demo), [React app](#new-frontend-not-live), [monitoring](#monitoring-not-on-the-live-demo), Postgres and pgvector |
 
 ![DormDeals search results](docs/demo.png)
 
@@ -144,7 +144,7 @@ The near-duplicate guard measures similarity in CLIP space, so it does not by
 itself rule out a query being a near-copy to SigLIP. No saved result checks that.
 
 **SigLIP now serves `/search`.** It is not free: SigLIP base/16 reads 196
-patches per image against CLIP ViT-B/32's 49, roughly 4x the per-image compute,
+patches per image against CLIP ViT-B/32's 49, so it does more work per image,
 and its 768-dim vectors make the index 50% larger. The extra compute makes each
 search slower. The accuracy is worth it here — this is a search engine, and
 returning the right product twice as often matters more than the added latency —
@@ -188,9 +188,9 @@ throughput scale to ~16 req/s and hold, and the p95 gap widens monotonically
 with load: -17%, 41%, 32%, 64%.
 
 **Sweeping concurrency mattered.** An earlier version of the fix looked good at
-one request and was far *worse* at sixteen. torch defaults to 4 intra-op threads here, so sixteen
-concurrent inferences in a threadpool put up to 64 compute threads on 8 cores
-and the machine thrashed. Pinning inference to one thread per request, so
+one request and was far *worse* at sixteen. torch uses several threads for each
+inference by default, so sixteen concurrent inferences in a threadpool put many
+more compute threads than cores on the machine, and it thrashed. Pinning inference to one thread per request, so
 parallelism happens across requests rather than inside them, produced the table
 above. A single-request benchmark would have reported a clean win and shipped
 the regression.
@@ -207,7 +207,8 @@ saved evaluation queries
 ([results/pgvector_vs_faiss.md](results/pgvector_vs_faiss.md)). The top 10 were
 identical for 2,331 queries. The other 36 differed only among equally scored
 items: in 18 a different one of them made the top 10, and in 18 only their order
-changed. Postgres ran in Docker's VM (4 CPUs, 3.8 GB) on an 8 GB laptop. Each
+changed (per query in
+[results/pgvector_vs_faiss.json](results/pgvector_vs_faiss.json)). Postgres ran in Docker's VM (4 CPUs, 3.8 GB) on a laptop. Each
 figure comes from a single run, and the network time to a managed database has
 not been measured.
 
@@ -293,10 +294,11 @@ accounts, listings and saved searches, except "my listings". The live site is st
 JavaScript one in `frontend/`. How to run and test it, and how to switch over:
 [web/README.md](web/README.md).
 
-## Monitoring
+## Monitoring (not on the live demo)
 
-JSON logs with a request ID that follows a job into the worker, request and queue
-figures, a daily health and queue check, and `scripts/status.py` for "is it
+The live site has only the daily `/health` check. The rest is built and not yet
+deployed: JSON logs with a request ID that follows a job into the worker, request and queue
+figures, a queue check added to the daily one, and `scripts/status.py` for "is it
 healthy, and who is using it?". Restoring a database backup was tested on local
 Postgres ([results/backup_restore.md](results/backup_restore.md)). Details and
 limits: [deploy/MONITORING.md](deploy/MONITORING.md). What the site stores:
