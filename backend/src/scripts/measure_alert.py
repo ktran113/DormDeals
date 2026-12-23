@@ -137,7 +137,7 @@ def report(runs, poll):
             "cpus": os.cpu_count(), "worker_poll_s": poll, "check_every_s": CHECK_EVERY}
     results = ROOT / "results"
     (results / "alert_delay.json").write_text(
-        json.dumps({**meta, "emails_per_listing": 1, "runs": runs}, indent=1) + "\n")
+        json.dumps({**meta, "send_calls_per_listing": 1, "runs": runs}, indent=1) + "\n")
     values = [r["email_s"] for r in runs]
     lines = [
         "# Time from posting a listing to its match alert", "",
@@ -149,7 +149,8 @@ def report(runs, poll):
         f"- Date: {meta['date']}; {meta['machine']}, {meta['cpus']} CPUs",
         f"- Worker poll interval: {poll} s (waiting for the next poll is included)",
         f"- {len(runs)} listings from one account, one at a time, after one warm-up; each "
-        "produced exactly one email to a second account",
+        "led to exactly one call to the send function, for a second account. Nothing was "
+        "delivered",
         "- The saved searches use the posted photos, so every listing matches. This times "
         "the path and says nothing about match quality "
         "([alert_threshold.md](alert_threshold.md); Amazon photos may not represent "

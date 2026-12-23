@@ -4,7 +4,7 @@
  "cpus": 8,
  "worker_poll_s": 1.0,
  "check_every_s": 0.05,
- "emails_per_listing": 1,
+ "send_calls_per_listing": 1,
  "runs": [
   {
    "listing": 2,

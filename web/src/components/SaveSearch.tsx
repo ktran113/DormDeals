@@ -13,7 +13,8 @@ interface Values {
   max_price_cents: number | null;
 }
 
-export function SaveSearch({ photo }: { photo: File }) {
+/** `live` is whether alert emails are really delivered. Without it, promise none. */
+export function SaveSearch({ photo, live }: { photo: File; live: boolean }) {
   const { session } = useSession();
   const account = useAccount();
   const queries = useQueryClient();
@@ -47,13 +48,17 @@ export function SaveSearch({ photo }: { photo: File }) {
     save.mutate({ name: (form.get("search-name") as string).trim(), max_price_cents: cents });
   }
 
+  const purpose = live
+    ? "to be emailed when a student posts an item like this."
+    : "to save this search. This is a trial: no email is sent.";
+
   if (!session) {
     return (
       <p className="hint">
         <Link className="text-link" to="/login">
           Log in
         </Link>{" "}
-        to be emailed when a student posts an item like this.
+        {purpose}
       </p>
     );
   }
@@ -64,7 +69,7 @@ export function SaveSearch({ photo }: { photo: File }) {
         <Link className="text-link" to="/verify">
           Verify your UMD email
         </Link>{" "}
-        to be emailed when a student posts an item like this.
+        {purpose}
       </p>
     );
   }
@@ -88,7 +93,8 @@ export function SaveSearch({ photo }: { photo: File }) {
         submit(new FormData(event.currentTarget));
       }}
     >
-      <h2>Email me when one is posted</h2>
+      <h2>{live ? "Email me when one is posted" : "Save this search"}</h2>
+      {!live && <p className="hint">This is a trial: no email is sent.</p>}
       <div className="field">
         <label htmlFor="search-name">Name (optional)</label>
         <input id="search-name" name="search-name" maxLength={100} />

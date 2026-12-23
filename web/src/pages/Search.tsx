@@ -43,7 +43,7 @@ export function Search() {
   const run = useMutation({ mutationFn: search });
   const slow = useSlow(run.isPending);
   const [sampleError, setSampleError] = useState<Error | null>(null);
-  const alerts = useHealth().data?.alerts;
+  const health = useHealth().data;
 
   function choose(file: File | undefined) {
     // a new photo mid-search would sit next to the old photo's results
@@ -142,8 +142,12 @@ export function Search() {
           ))}
         </div>
         {/* keyed, so that another photo gets an empty form */}
-        {alerts && photo && (
-          <SaveSearch key={`${photo.name} ${photo.size} ${photo.lastModified}`} photo={photo} />
+        {health?.alerts && photo && (
+          <SaveSearch
+            key={`${photo.name} ${photo.size} ${photo.lastModified}`}
+            photo={photo}
+            live={health.alerts_live === true}
+          />
         )}
       </section>
 

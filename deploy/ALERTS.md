@@ -2,7 +2,9 @@
 
 **Not on the live site, and not ready to be.** No email provider is chosen, so
 nothing is delivered. A user saves a photo search; when a student posts a
-matching item, they are owed one email.
+matching item, they are owed one email. Until a provider is set up, the screens
+say that no email is sent, and a delivery marked `sent` in the database means
+only that the send function was called.
 
 ## Try it locally
 
@@ -45,7 +47,8 @@ An account can keep 5 saved searches, switched off ones included.
    The database enforces it.
 3. Before sending, the worker checks again that the listing is for sale and not
    hidden, the price still fits, the search is on and the recipient verified. It
-   takes a place in the daily limit; an alert over the limit is dropped.
+   takes a place in the daily limit; an alert over the limit is dropped. An
+   email that is dropped after an attempt keeps its place, as it may have arrived.
 4. A temporary failure is retried 5 times with doubling delays, about 7.5 minutes
    in all. `PermanentEmailError` stops at once.
 5. The email goes to the verified address. It carries the title, price and a link,

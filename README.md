@@ -262,7 +262,7 @@ the known weaknesses.
 
 ## Match alerts (not on the live demo)
 
-A verified user can save a photo search and be emailed once when a student posts
+A verified user can save a photo search, to be emailed once when a student posts
 a matching item. **No email provider is chosen, so nothing is delivered**, and it
 is off unless `ALERTS_ENABLED=1`. [deploy/ALERTS.md](deploy/ALERTS.md) covers
 running it, why a duplicate email is still possible and what is missing.

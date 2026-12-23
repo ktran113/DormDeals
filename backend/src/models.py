@@ -72,7 +72,8 @@ CONDITIONS = ("new", "like_new", "good", "fair")
 AREAS = ("north_campus", "south_campus", "off_campus", "other")
 LISTING_STATUSES = ("active", "sold")
 JOB_STATUSES = ("queued", "running", "done", "failed")
-#sending: a place in the recipient's daily limit is taken, the email may be out
+#sending: a place in the recipient's daily limit is taken, the email may be out.
+#sent: the send function accepted it, which delivers nothing while mailer.DELIVERS is False
 DELIVERY_STATUSES = ("queued", "sending", "sent", "skipped", "failed")
 MAX_SEARCH_NAME = 100
 MAX_PRICE_CENTS = 1_000_000

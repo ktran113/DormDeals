@@ -48,7 +48,9 @@ export function Account() {
                 </Link>
               </p>
             ))}
-          {health.data?.alerts && account.data?.verified && <SavedSearches />}
+          {health.data?.alerts && account.data?.verified && (
+            <SavedSearches live={health.data.alerts_live === true} />
+          )}
           <h2>Delete account</h2>
           <p>This removes your account, your listings and their photos. There is no undo.</p>
           <ErrorMessage error={remove.error} />

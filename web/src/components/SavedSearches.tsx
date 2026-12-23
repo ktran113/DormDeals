@@ -4,7 +4,7 @@ import { api, unwrap } from "../api/client";
 import { formatPrice } from "../money";
 import { ErrorMessage, Loading } from "./States";
 
-export function SavedSearches() {
+export function SavedSearches({ live }: { live: boolean }) {
   const queries = useQueryClient();
   const refresh = () => queries.invalidateQueries({ queryKey: ["saved-searches"] });
   const list = useQuery({
@@ -31,6 +31,7 @@ export function SavedSearches() {
   return (
     <section aria-labelledby="saved-searches">
       <h2 id="saved-searches">Saved searches</h2>
+      {!live && <p className="hint">This is a trial: no email is sent.</p>}
       {list.isPending && <Loading />}
       <ErrorMessage error={list.error} retry={() => void list.refetch()} />
       <ErrorMessage error={change.error ?? remove.error} />
@@ -41,7 +42,7 @@ export function SavedSearches() {
             <p>
               <strong>{search.name}</strong>
               {search.max_price_cents !== null && `, up to ${formatPrice(search.max_price_cents)}`}
-              {search.active ? " (alerts on)" : " (alerts off)"}
+              {search.active ? " (on)" : " (off)"}
             </p>
             <div className="actions">
               <button

@@ -67,7 +67,7 @@ describe("saving a search", () => {
     fakeApi({ "GET /health": health(true) });
     const view = renderApp("/search");
     await choosePhoto();
-    expect(await screen.findByText(/to be emailed when a student posts/)).toBeVisible();
+    expect(await screen.findByText(/to save this search/)).toBeVisible();
     view.unmount();
 
     logIn();
@@ -84,6 +84,43 @@ describe("saving a search", () => {
     await choosePhoto();
     expect(await screen.findByRole("link", { name: "Browse" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Save this search" })).not.toBeInTheDocument();
+  });
+});
+
+describe("wording about email", () => {
+  const sent = /email me|be emailed/i;
+  const trial = /no email is sent/;
+  const api = (live: boolean) =>
+    fakeApi({
+      "GET /health": health(true, live),
+      "GET /account": account(),
+      "GET /saved-searches": () => json([saved(true)]),
+    });
+
+  test.each([false, true])("on the save form, live: %s", async (live) => {
+    logIn();
+    api(live);
+    renderApp("/search");
+    await choosePhoto();
+    await screen.findByRole("button", { name: "Save this search" });
+    expect(screen.queryByText(sent) !== null).toBe(live);
+    expect(screen.queryByText(trial) !== null).toBe(!live);
+  });
+
+  test.each([false, true])("to a visitor, live: %s", async (live) => {
+    api(live);
+    renderApp("/search");
+    await choosePhoto();
+    expect(await screen.findByText(live ? sent : trial)).toBeVisible();
+    expect(screen.queryByText(live ? trial : sent)).not.toBeInTheDocument();
+  });
+
+  test.each([false, true])("on the account page, live: %s", async (live) => {
+    logIn();
+    api(live);
+    renderApp("/account");
+    expect(await screen.findByText("Desk chair")).toBeVisible();
+    expect(screen.queryByText(trial) !== null).toBe(!live);
   });
 });
 
@@ -106,9 +143,9 @@ test("the account page switches a saved search back on and deletes it", async ()
   renderApp("/account");
   const user = userEvent.setup();
 
-  expect(await screen.findByText(/alerts off/)).toBeVisible();
+  expect(await screen.findByText(/\(off\)/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Turn on Desk chair" }));
-  expect(await screen.findByText(/alerts on/)).toBeVisible();
+  expect(await screen.findByText(/\(on\)/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Delete Desk chair" }));
   await waitFor(() => expect(screen.getByText(/None yet/)).toBeVisible());
   const change = calls.find((call) => call.method === "PATCH")!;
