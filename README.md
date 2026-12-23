@@ -1,5 +1,6 @@
 # DormDeals
 
+[![ci](https://github.com/ktran113/DormDeals/actions/workflows/ci.yml/badge.svg)](https://github.com/ktran113/DormDeals/actions/workflows/ci.yml)
 [![health](https://github.com/ktran113/DormDeals/actions/workflows/health.yml/badge.svg)](https://github.com/ktran113/DormDeals/actions/workflows/health.yml)
 
 **Live demo: https://dorm-deals-six.vercel.app** (no account needed). The
@@ -54,18 +55,19 @@ flowchart LR
 
 ## Results
 
-Measured on 2,367 held-out listing images, one per product, against the
-14,877-vector index. See the methodology below — the sampling and filtering
-matter for reading these.
+SigLIP base/16, the encoder that serves `/search`, measured on 2,367 held-out
+listing images, one per product, against the 14,873-vector index
+([results/eval_siglip.md](results/eval_siglip.md)). See the methodology below —
+the sampling and filtering matter for reading these.
 
 **Exact-product retrieval** — did the one correct ASIN come back?
 
 | metric | value |
 |---|---|
-| recall@1 | 0.221 |
-| recall@5 | 0.327 (95% CI ±1.9) |
-| recall@10 | 0.380 |
-| MRR | 0.269 |
+| recall@1 | 0.522 |
+| recall@5 | 0.690 (95% CI ±1.9) |
+| recall@10 | 0.740 |
+| MRR@10 | 0.594 |
 
 **Relevance** — were the results the same kind of thing? Scored against
 drawing five products at random from the same index, because a same-type rate
@@ -73,8 +75,8 @@ means nothing without knowing what chance already gives.
 
 | metric | retrieved | random | lift |
 |---|---|---|---|
-| at least one same-type item in top 5 | **0.610** | 0.071 | **8.5x** |
-| mean same-type fraction of top 5 | **0.251** | 0.015 | **16.4x** |
+| at least one same-type item in top 5 | **0.866** | 0.071 | **12.1x** |
+| mean same-type fraction of top 5 | **0.451** | 0.015 | **29.5x** |
 
 Exact-ASIN recall is the harder and less representative number: the catalog
 holds hundreds of near-identical black office chairs and white binders, and a
@@ -113,7 +115,8 @@ trials stay independent.
 
 ## Encoder comparison: CLIP vs SigLIP
 
-The catalog was embedded a second time with SigLIP and scored on the identical
+The first version of this project used CLIP ViT-B/32. The catalog was embedded
+a second time with SigLIP and scored on the identical
 query set — same sample, same seed, same filters. Filtering and the
 near-duplicate guard always run on CLIP precisely so that swapping the
 retrieval encoder cannot change which queries are in the eval set; both runs
@@ -125,9 +128,12 @@ near-duplicates, which confirms it held.
 | recall@1 | 0.221 | **0.522** | +30.1 pts |
 | recall@5 | 0.327 | **0.690** | +36.3 pts |
 | recall@10 | 0.380 | **0.740** | +36.0 pts |
-| MRR | 0.269 | **0.594** | +32.5 pts |
+| MRR@10 | 0.269 | **0.594** | +32.5 pts |
 | same-type item in top 5 | 0.610 | **0.866** | +25.6 pts |
 | mean same-type fraction | 0.251 | **0.451** | +20.0 pts |
+
+The CLIP figures come from [results/eval_clip.md](results/eval_clip.md). Its
+same-type results are 8.5x and 16.4x what random draws give.
 
 SigLIP more than doubles recall@5. A jump that size deserves a leakage check,
 since the guard measures self-similarity in CLIP space and a query could in
@@ -188,6 +194,8 @@ the regression.
 
 ## Running it
 
+Python 3.11 or newer.
+
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
@@ -213,6 +221,18 @@ python scripts/evaluate.py       # writes results/eval_clip.md
 python scripts/bench_latency.py  # writes results/bench_latency.md
 ```
 
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+ruff check .
+pytest
+```
+
+The tests need no data files, model download or `.env`. They use a temporary
+database, a fake encoder and a tiny FAISS index. CI runs the same commands on
+every pull request and also builds the Docker image.
+
 ## Stack
 
 FastAPI, SQLAlchemy over SQLite, PyTorch + HuggingFace Transformers for SigLIP
@@ -230,11 +250,15 @@ scales to zero when idle. See [deploy/AZURE.md](deploy/AZURE.md).
   numbers above ask whether the precise ASIN was returned; a user looking for
   "a lamp like this one" is well served by a visually similar different lamp
   that the metric scores as a miss.
-- **Flat index.** Exact search is the right call at 14,877 vectors, where it
+- **Flat index.** Exact search is the right call at 14,873 vectors, where it
   answers in single-digit milliseconds. It scales linearly, so a materially
   larger catalog would need an approximate index (IVF or HNSW).
 - **Accounts on the live site are not durable.** SQLite lives inside the
   container, so they are lost when it restarts.
-- **Uploads have no size limit**, and a non-image file is not handled cleanly.
+- **Upload limits are checked after the file arrives.** Files over 15 MB or 60
+  megapixels are rejected, but the server still receives the whole upload first.
+- **Tests use a fake encoder and a three-item index**, so they do not check the
+  real model, the real index or retrieval quality. `evaluate.py` does that, by
+  hand.
 - **Marketplace alerts are not built.** The catalog is a static Amazon
   reference set; there is no live local-listing integration yet.
