@@ -1,0 +1,19 @@
+# Local Postgres with pgvector. Set POSTGRES_PASSWORD in the environment or .env,
+# then: docker compose up -d   (see "Running on Postgres" in README.md)
+services:
+  db:
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      POSTGRES_USER: dormdeals
+      POSTGRES_DB: dormdeals
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432" # this machine only
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dormdeals"]
+      interval: 5s
+      retries: 10
+volumes:
+  pgdata:

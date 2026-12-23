@@ -21,7 +21,7 @@ import torch
 from sqlalchemy import text
 from transformers import AutoImageProcessor, SiglipVisionModel
 
-from database import SessionLocal, engine
+from database import IS_POSTGRES, SessionLocal, engine
 from imgcache import fetch
 from models import Product
 
@@ -42,8 +42,10 @@ model.eval()
 
 
 def ensure_column():
-    #same hand-rolled migration as fetch_alt_images: no migration tooling here,
-    #and create_all() will not alter an existing table
+    #for SQLite files older than the column: create_all() will not alter an
+    #existing table. Alembic owns the Postgres schema.
+    if IS_POSTGRES:
+        return
     with engine.connect() as conn:
         cols = {row[1] for row in conn.execute(text("PRAGMA table_info(products)"))}
         if "embedding_siglip" not in cols:
@@ -62,7 +64,7 @@ def main():
     ensure_column()
     db = SessionLocal()
     done = 0
-    failed = 0
+    failed = []
     try:
         with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
             while True:
@@ -71,6 +73,8 @@ def main():
                 batch = db.query(Product).filter(
                     Product.embedding != None,        # noqa: E711
                     Product.embedding_siglip == None,  # noqa: E711
+                    #on Postgres the failure mark below is stored as NULL
+                    Product.id.notin_(failed),
                 ).limit(BATCH).all()
                 if not batch:
                     break
@@ -80,7 +84,7 @@ def main():
                 for p, im in zip(batch, imgs):
                     if im is None:
                         p.embedding_siglip = b""  #mark so the row is not retried forever
-                        failed += 1
+                        failed.append(p.id)
 
                 if keep:
                     vecs = embed([im for _, im in keep])
@@ -89,10 +93,10 @@ def main():
 
                 db.commit()
                 done += len(batch)
-                print(f"[{done}] committed ({failed} image fetches failed)", flush=True)
+                print(f"[{done}] committed ({len(failed)} image fetches failed)", flush=True)
     finally:
         db.close()
-    print(f"\nEmbedded {done - failed} products with SigLIP ({failed} failures).")
+    print(f"\nEmbedded {done - len(failed)} products with SigLIP ({len(failed)} failures).")
 
 
 if __name__ == "__main__":

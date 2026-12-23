@@ -16,15 +16,15 @@ from pydantic import BaseModel
 from sqlalchemy.orm import defer
 
 from auth import hash_password, verify_password, create_access_token
-from database import SessionLocal, init_db
+from database import IS_POSTGRES, SessionLocal, init_db
 from models import User, Product
 from embeddings_siglip import gen_embeddings, load_model
+from search import FaissSearcher, PgvectorSearcher
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 FRONTEND_DIR = Path(__file__).parent.parent.parent / "frontend"
 
-faiss_index = None
-id_map = None
+searcher = None
 
 #48 MP phone photos (8064x6048) fit under both limits
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
@@ -40,7 +40,7 @@ decode_limiter = anyio.CapacityLimiter(1)
 
 @asynccontextmanager
 async def lifespan(app):
-    global faiss_index, id_map
+    global searcher
 
     init_db()
     print("Database initialized!")
@@ -49,19 +49,23 @@ async def lifespan(app):
     load_model()
     print("SigLIP model ready!")
 
-    #load FAISS index and id map
-    print("Loading FAISS index...")
-    faiss_index = faiss.read_index(str(DATA_DIR / "products_siglip.index"))
-    id_map = np.load(str(DATA_DIR / "id_map_siglip.npy"))
-    print(f"FAISS index loaded ({faiss_index.ntotal} vectors)")
+    if IS_POSTGRES:
+        searcher = PgvectorSearcher(SessionLocal)
+        print("Searching with pgvector")
+    else:
+        print("Loading FAISS index...")
+        searcher = FaissSearcher(
+            faiss.read_index(str(DATA_DIR / "products_siglip.index")),
+            np.load(str(DATA_DIR / "id_map_siglip.npy")))
+        print(f"FAISS index loaded ({searcher.count()} vectors)")
     yield
 
-#the encoder and index are dependencies so tests can swap in fakes
+#the encoder and searcher are dependencies so tests can swap in fakes
 def get_encoder():
     return gen_embeddings
 
-def get_index():
-    return faiss_index, id_map
+def get_searcher():
+    return searcher
 
 app = FastAPI(
     title = "DormDeals",
@@ -149,9 +153,8 @@ def decode_upload(contents):
 
 #endpoints!!!
 @app.get("/health")
-def health(loaded = Depends(get_index)):
-    index, _ = loaded
-    return {"status": "ok", "indexed": int(index.ntotal) if index else 0}
+def health(searcher = Depends(get_searcher)):
+    return {"status": "ok", "indexed": searcher.count() if searcher else 0}
 
 @app.post("/register", response_model=AuthResponse)
 def register(request: RegisterRequest):
@@ -221,34 +224,20 @@ def login(request: LoginRequest):
     finally:
         db.close()
 
-@app.post("/search", response_model=List[ProductResult])
-async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
-                 encode = Depends(get_encoder), loaded = Depends(get_index)):
-    index, ids = loaded
-    #one byte past the limit is enough to know the file is too big
-    contents = await file.read(MAX_UPLOAD_BYTES + 1)
-    #off the event loop, so a slow file cannot stall /health and everyone else
-    img = await anyio.to_thread.run_sync(decode_upload, contents, limiter=decode_limiter)
-
-    # encoder inference is CPU-heavy; run it off the event loop so other requests aren't blocked
-    embedding = await run_in_threadpool(encode, img)
-    query = embedding[np.newaxis, :]
-    scores, positions = index.search(query, k=k)
-
-    #FAISS pads positions with -1 when it can't fill k results
-    ranked = [(int(ids[pos]), float(scores[0][i]))
-              for i, pos in enumerate(positions[0]) if pos != -1]
+def find_products(searcher, embedding, k):
+    """The k nearest products as API results. Blocking, so run off the event loop."""
+    ranked = searcher.search(embedding, k)
     product_ids = [pid for pid, _ in ranked]
 
     #fetch products from DB and build response
     db = SessionLocal()
     try:
-        #one IN query instead of k queries; defer skips the unused embedding blob
+        #one IN query instead of k queries; defer skips the unused embedding blobs
         rows = db.query(Product)\
-            .options(defer(Product.embedding))\
+            .options(defer(Product.embedding), defer(Product.embedding_siglip))\
             .filter(Product.id.in_(product_ids))\
             .all()
-        #IN returns rows in arbitrary order — restore FAISS rank order
+        #IN returns rows in arbitrary order — restore rank order
         by_id = {p.id: p for p in rows}
 
         results = []
@@ -266,6 +255,19 @@ async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
         return results
     finally:
         db.close()
+
+@app.post("/search", response_model=List[ProductResult])
+async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
+                 encode = Depends(get_encoder), searcher = Depends(get_searcher)):
+    #one byte past the limit is enough to know the file is too big
+    contents = await file.read(MAX_UPLOAD_BYTES + 1)
+    #off the event loop, so a slow file cannot stall /health and everyone else
+    img = await anyio.to_thread.run_sync(decode_upload, contents, limiter=decode_limiter)
+
+    # encoder inference is CPU-heavy; run it off the event loop so other requests aren't blocked
+    embedding = await run_in_threadpool(encode, img)
+    #no database connection is held until here
+    return await run_in_threadpool(find_products, searcher, embedding, k)
 
 
 #serve the frontend from the same origin as the API — dashboard.js uses a

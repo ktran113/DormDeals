@@ -192,6 +192,58 @@ above. A single-request benchmark would have reported a clean win and shipped
 the regression. (The 7.8 s figure is recorded in the message of commit
 `b79f322`; no raw output for that run was saved.)
 
+## Postgres and pgvector
+
+The API searches with FAISS over SQLite by default, and with pgvector when
+`DATABASE_URL` is a `postgresql://` URL. On Postgres a product is searchable as
+soon as its row is committed, with no index file. The live demo still runs
+FAISS and SQLite; no managed database has been set up yet.
+
+Both were compared on the same machine, the same 14,873 vectors and the 2,367
+saved evaluation queries
+([results/pgvector_vs_faiss.md](results/pgvector_vs_faiss.md)). The top 10 were
+identical for 2,331 queries. The other 36 differed only among equally scored
+items: in 18 a different one of them made the top 10, and in 18 only their order
+changed. Postgres ran in Docker's VM (4 CPUs, 3.8 GB) on an 8 GB laptop. Each
+figure comes from a single run, and the network time to a managed database has
+not been measured.
+
+| | FAISS | pgvector |
+|---|---|---|
+| recall@5 | 0.690 | 0.691 |
+| MRR@10 | 0.594 | 0.594 |
+| vector search alone, p50 | 0.9 ms | 14.1 ms |
+| `/search` p95, 1 request | 157 ms | 177 ms |
+| `/search` p95, 16 concurrent | 1218 ms | 1257 ms |
+| throughput, 16 concurrent | 16.1 req/s | 15.1 req/s |
+
+pgvector is slower. It is used anyway for new items becoming searchable at once
+and for keeping products, vectors and accounts in one database. The vectors are
+stored inline (`STORAGE PLAIN`): with Postgres's default, which moves them out of
+the table, the search alone took 34.7 ms.
+
+### Running on Postgres
+
+```bash
+export POSTGRES_PASSWORD=$(openssl rand -hex 16)   # keep it: it is set on first start
+docker compose up -d
+export DATABASE_URL=postgresql://dormdeals:$POSTGRES_PASSWORD@127.0.0.1:5432/dormdeals
+
+cd backend/src
+alembic upgrade head               # create the schema
+python scripts/import_sqlite.py    # copy the catalog from SQLite; safe to rerun
+uvicorn main:app --reload
+```
+
+The import copies products and SigLIP vectors, not user accounts, and only reads
+the SQLite file. Choosing a hosted database:
+[deploy/DATABASE.md](deploy/DATABASE.md).
+
+The data pipeline below writes to SQLite. The app and the scripts also read
+`DATABASE_URL` from `.env`, so before running the pipeline, make sure it is set
+neither in your shell (`unset DATABASE_URL`) nor in `.env` (remove or comment out
+the line). Afterwards, set it again and rerun the import.
+
 ## Running it
 
 Python 3.11 to 3.13 (the pinned `faiss-cpu` has no build for 3.14).
@@ -233,13 +285,22 @@ pytest
 ```
 
 The tests need no data files, model download or `.env`. They use a temporary
-database, a fake encoder and a tiny FAISS index. CI runs the same commands on
-every pull request and also builds the Docker image.
+database, a fake encoder and a tiny FAISS index. To run them on Postgres as well,
+including the pgvector search and the import, point `TEST_DATABASE_URL` at an
+empty database whose name ends in `_test` (the tests drop its tables):
+
+```bash
+docker compose exec db createdb -U dormdeals dormdeals_test
+TEST_DATABASE_URL=postgresql://dormdeals:$POSTGRES_PASSWORD@127.0.0.1:5432/dormdeals_test pytest
+```
+
+CI runs both on every pull request, checks that the migrations match the models
+and builds the Docker image.
 
 ## Stack
 
-FastAPI, SQLAlchemy over SQLite, PyTorch + HuggingFace Transformers for SigLIP
-(CLIP for the offline comparison), FAISS for vector search, vanilla JS frontend
+FastAPI, SQLAlchemy over SQLite or Postgres (pgvector, Alembic), PyTorch + HuggingFace Transformers for SigLIP
+(CLIP for the offline comparison), FAISS or pgvector for vector search, vanilla JS frontend
 with no build step.
 
 The frontend is hosted on Vercel and the API on Azure Container Apps, where it
@@ -257,7 +318,10 @@ scales to zero when idle. See [deploy/AZURE.md](deploy/AZURE.md).
   scales linearly, so a materially
   larger catalog would need an approximate index (IVF or HNSW).
 - **Accounts on the live site are not durable.** SQLite lives inside the
-  container, so they are lost when it restarts.
+  container, so they are lost when it restarts. Postgres support fixes this but
+  has only been run locally.
+- **pgvector scans every row.** There is no HNSW index, so search time grows
+  with the catalog.
 - **Upload limits are checked after the file arrives.** Files over 15 MB or 60
   megapixels are rejected, but the server still receives the whole upload first.
 - **Very large images are slow and memory-hungry.** They are decoded one at a

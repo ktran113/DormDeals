@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))  #allow flat imports from 
 
 from sqlalchemy import text
 
-from database import SessionLocal, engine
+from database import IS_POSTGRES, SessionLocal, engine
 from models import Product
 from download_products import BASE_URL, CATEGORIES, stream_jsonl
 
@@ -28,8 +28,10 @@ COMMIT_EVERY = 500
 
 
 def ensure_column():
-    #no migration tooling in this project, and create_all() won't alter an
-    #existing table, so add the column by hand if it isn't there yet
+    #for SQLite files older than the column: create_all() won't alter an
+    #existing table. Alembic owns the Postgres schema.
+    if IS_POSTGRES:
+        return
     with engine.connect() as conn:
         cols = {row[1] for row in conn.execute(text("PRAGMA table_info(products)"))}
         if "alt_image_urls" not in cols:

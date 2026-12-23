@@ -9,6 +9,9 @@ python-multipart==0.0.32  # required by FastAPI for multipart file uploads (/sea
 
 # Database
 sqlalchemy==2.0.46
+psycopg[binary]==3.3.10  # Postgres driver
+alembic==1.20.1  # Postgres migrations
+pgvector==0.5.1  # vector column type
 
 # Auth
 python-jose[cryptography]==3.5.0

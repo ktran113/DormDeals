@@ -3,12 +3,12 @@ import time
 from io import BytesIO
 
 import httpx
-import numpy as np
 import pytest
 from PIL import Image
 from starlette.datastructures import UploadFile
 
 import main
+from conftest import pad
 
 
 @pytest.fixture
@@ -18,7 +18,7 @@ def seen(client):
 
     def encode(img):
         images.append(img)
-        return np.array([1, 0], dtype=np.float32)
+        return pad([1, 0])
 
     main.app.dependency_overrides[main.get_encoder] = lambda: encode
     return images

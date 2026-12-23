@@ -19,6 +19,7 @@ would compete for the same cores and the comparison would be meaningless.
 import argparse
 import io
 import json
+import os
 import statistics
 import subprocess
 import sys
@@ -115,11 +116,12 @@ def run_grid(port: int, blob: bytes, levels, n_requests, warmup):
     return out
 
 
-def bench_build(name, target, port, blob, levels, n_requests, warmup):
+def bench_build(name, target, port, blob, levels, n_requests, warmup, env=None):
     print(f"\n{name} ({target}) on :{port}")
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", target, "--port", str(port), "--log-level", "warning"],
         cwd=str(SRC_DIR), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        env={**os.environ, **(env or {})},
     )
     try:
         wait_until_up(port, proc)

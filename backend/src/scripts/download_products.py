@@ -11,8 +11,8 @@ from pathlib import Path
 import time
 sys.path.insert(0, str(Path(__file__).parent.parent))  #allow flat imports from src/
 
-from database import engine, SessionLocal
-from models import Base, Product
+from database import SessionLocal, init_db
+from models import Product
 
 #keywords for college dorm products
 KEYWORDS = [
@@ -269,7 +269,7 @@ def download_products():
     #download and store products
 
     #initalize tables
-    Base.metadata.create_all(bind=engine)
+    init_db()
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
     db = SessionLocal()
