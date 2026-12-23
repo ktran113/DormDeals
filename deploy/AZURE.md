@@ -99,10 +99,14 @@ python scripts/import_sqlite.py
 ```
 
 3. Deploy the new image with `deploy/deploy.sh` as below, then give the app the
-   URL as a secret:
+   URL as a secret, **and replace `JWT_SECRET_KEY` in the same step**. The new
+   database numbers users from 1 again, so a login token issued by the old
+   SQLite deployment would sign its holder in as whoever gets that number next.
+   Changing the key logs everyone out:
 
 ```bash
-az containerapp secret set -n dormdeals -g dormdeals --secrets "db=$DATABASE_URL"
+az containerapp secret set -n dormdeals -g dormdeals \
+  --secrets "db=$DATABASE_URL" "jwt=$(openssl rand -hex 32)"
 az containerapp update -n dormdeals -g dormdeals \
   --set-env-vars "DATABASE_URL=secretref:db"
 unset DATABASE_URL
