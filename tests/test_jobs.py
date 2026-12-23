@@ -153,7 +153,9 @@ def test_failures_back_off_and_then_give_up(db, make, store):
         before = datetime.utcnow()
         assert jobs.run_once(broken, store) is True
         job = the_job(db)
-        assert job.attempts == attempt and "no model" in job.last_error
+        assert job.attempts == attempt
+        #the type and the place are kept, the message is not: it could quote an address
+        assert job.last_error.startswith("RuntimeError at ") and "no model" not in job.last_error
         waits.append((job.run_after - before) / jobs.BACKOFF)
         assert jobs.run_once(broken, store) is False  #not due yet, or given up
         if attempt < jobs.MAX_ATTEMPTS:
