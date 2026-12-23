@@ -8,6 +8,7 @@ from PIL import Image
 from starlette.datastructures import UploadFile
 
 import main
+import uploads
 from conftest import pad
 
 
@@ -79,17 +80,17 @@ def test_truncated_file(client, fmt):
 
 def test_byte_limit(client, monkeypatch):
     contents = image_bytes("PNG")
-    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", len(contents))
+    monkeypatch.setattr(uploads, "MAX_UPLOAD_BYTES", len(contents))
     assert upload(client, contents).status_code == 200
 
-    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", len(contents) - 1)
+    monkeypatch.setattr(uploads, "MAX_UPLOAD_BYTES", len(contents) - 1)
     response = upload(client, contents)
     assert response.status_code == 413
     assert "MB" in response.json()["detail"]
 
 
 def test_pixel_limit(client, monkeypatch):
-    monkeypatch.setattr(main, "MAX_IMAGE_PIXELS", 100 * 100)
+    monkeypatch.setattr(uploads, "MAX_IMAGE_PIXELS", 100 * 100)
     assert upload(client, image_bytes("PNG", size=(100, 100))).status_code == 200
 
     response = upload(client, image_bytes("PNG", size=(101, 100)))
@@ -101,8 +102,8 @@ def test_dimensions_are_checked_before_decoding(client, monkeypatch):
     def decode(img):
         raise AssertionError("an oversized image was decoded")
 
-    monkeypatch.setattr(main.ImageOps, "exif_transpose", decode)
-    monkeypatch.setattr(main, "MAX_IMAGE_PIXELS", 100)
+    monkeypatch.setattr(uploads.ImageOps, "exif_transpose", decode)
+    monkeypatch.setattr(uploads, "MAX_IMAGE_PIXELS", 100)
     assert upload(client, image_bytes("PNG", size=(11, 10))).status_code == 413
 
 
@@ -126,7 +127,7 @@ def test_other_parsers_are_never_run(client, monkeypatch):
 
 
 def test_decoding_runs_off_the_event_loop(client, monkeypatch):
-    real = main.decode_upload
+    real = uploads.decode_upload
     on_loop = []
 
     def spy(contents):
@@ -137,7 +138,7 @@ def test_decoding_runs_off_the_event_loop(client, monkeypatch):
             on_loop.append(False)
         return real(contents)
 
-    monkeypatch.setattr(main, "decode_upload", spy)
+    monkeypatch.setattr(uploads, "decode_upload", spy)
     assert upload(client, image_bytes("PNG")).status_code == 200
     assert on_loop == [False]
 
@@ -154,7 +155,7 @@ def test_normal_photos_reach_the_encoder_unchanged(client, seen):
 
 
 def test_large_images_are_scaled_down(client, seen, monkeypatch):
-    monkeypatch.setattr(main, "MAX_WORKING_EDGE", 100)
+    monkeypatch.setattr(uploads, "MAX_WORKING_EDGE", 100)
     assert upload(client, image_bytes("JPEG", size=(400, 200))).status_code == 200
     assert seen[0].size == (100, 50)
 
@@ -166,13 +167,13 @@ def test_large_palette_images_are_smoothed_when_scaled(client, seen, monkeypatch
     buffer = BytesIO()
     stripes.convert("P").save(buffer, format="PNG")
 
-    monkeypatch.setattr(main, "MAX_WORKING_EDGE", 100)
+    monkeypatch.setattr(uploads, "MAX_WORKING_EDGE", 100)
     assert upload(client, buffer.getvalue()).status_code == 200
     assert 80 < seen[0].getpixel((50, 50))[0] < 175
 
 
 def test_one_image_is_decoded_at_a_time(client, monkeypatch):
-    real = main.decode_upload
+    real = uploads.decode_upload
     active, most = [], []
 
     def slow(contents):
@@ -182,7 +183,7 @@ def test_one_image_is_decoded_at_a_time(client, monkeypatch):
         active.pop()
         return real(contents)
 
-    monkeypatch.setattr(main, "decode_upload", slow)
+    monkeypatch.setattr(uploads, "decode_upload", slow)
     contents = image_bytes("PNG")
 
     async def four_at_once():
@@ -205,7 +206,7 @@ def test_exif_rotation_is_applied(client, seen):
 def test_exif_rotation_survives_scaling_down(client, seen, monkeypatch):
     exif = Image.Exif()
     exif[0x0112] = 6
-    monkeypatch.setattr(main, "MAX_WORKING_EDGE", 100)
+    monkeypatch.setattr(uploads, "MAX_WORKING_EDGE", 100)
     assert upload(client, image_bytes("JPEG", size=(400, 200), exif=exif)).status_code == 200
     assert seen[0].size == (50, 100)
 
@@ -228,4 +229,4 @@ def test_the_upload_is_never_read_without_a_limit(client, monkeypatch):
 
     monkeypatch.setattr(UploadFile, "read", spy)
     assert upload(client, image_bytes("PNG")).status_code == 200
-    assert sizes == [main.MAX_UPLOAD_BYTES + 1]
+    assert sizes == [uploads.MAX_UPLOAD_BYTES + 1]
