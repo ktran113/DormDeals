@@ -1,3 +1,8 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 import main
@@ -37,3 +42,23 @@ def test_startup_needs_no_index_files_on_postgres(db, monkeypatch):
 
     with TestClient(main.app):
         assert isinstance(main.searcher, PgvectorSearcher)
+
+
+def import_app(code="import main", **env):
+    return subprocess.run(
+        [sys.executable, "-c", code], cwd=Path(__file__).parent.parent / "backend" / "src",
+        capture_output=True, text=True, env={**os.environ, **env})
+
+
+def test_listings_refuse_to_start_on_sqlite(tmp_path):
+    out = import_app(DATABASE_URL=f"sqlite:///{tmp_path}/x.db", LISTINGS_ENABLED="1")
+    assert out.returncode != 0
+    assert "needs a Postgres DATABASE_URL" in out.stderr
+
+
+def test_listing_routes_are_absent_by_default(tmp_path):
+    out = import_app("import main; print(sorted(r.path for r in main.app.routes))",
+                     DATABASE_URL=f"sqlite:///{tmp_path}/x.db", LISTINGS_ENABLED="")
+    assert out.returncode == 0, out.stderr
+    assert "/search" in out.stdout
+    assert all(x not in out.stdout for x in ("/verify", "/listings", "/admin", "/account"))

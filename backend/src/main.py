@@ -1,13 +1,12 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Depends
+from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Depends, Request
 from fastapi.concurrency import run_in_threadpool
-from typing import List, Optional
+from fastapi.exceptions import RequestValidationError
+from typing import List, Optional, Union
 from contextlib import asynccontextmanager
 import anyio
 import numpy as np
 import faiss
 import torch
-from PIL import Image, ImageOps, UnidentifiedImageError
-from io import BytesIO
 import os
 from pathlib import Path
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,28 +14,28 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy.orm import defer
 
+import accounts
+import admin
+import listings
 from auth import hash_password, verify_password, create_access_token
 from database import IS_POSTGRES, SessionLocal, init_db
 from models import User, Product
 from embeddings_siglip import gen_embeddings, load_model
+from fields import SafeStr, validation_error
 from search import FaissSearcher, PgvectorSearcher
+import ratelimit
+import uploads
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 FRONTEND_DIR = Path(__file__).parent.parent.parent / "frontend"
 
-searcher = None
+#student listings and email verification. Off unless asked for, and they need
+#Postgres: the container's SQLite file is lost on every restart
+LISTINGS_ENABLED = os.getenv("LISTINGS_ENABLED") == "1"
+if LISTINGS_ENABLED and not IS_POSTGRES:
+    raise RuntimeError("LISTINGS_ENABLED=1 needs a Postgres DATABASE_URL.")
 
-#48 MP phone photos (8064x6048) fit under both limits
-MAX_UPLOAD_BYTES = 15 * 1024 * 1024
-MAX_IMAGE_PIXELS = 60_000_000
-#Pillow only tries these parsers, so a file cannot reach any of its many others.
-#The JPEG one also reads the multi-picture (MPO) photos some phones save.
-ACCEPTED_FORMATS = ("JPEG", "PNG", "WEBP", "GIF")
-#larger images are scaled down. A 12 MP phone photo (4032x3024) is left as is,
-#and the encoder resizes everything to 224x224 anyway.
-MAX_WORKING_EDGE = 4096
-#a 60 MP image needs hundreds of MB while it is decoded, so one at a time
-decode_limiter = anyio.CapacityLimiter(1)
+searcher = None
 
 @asynccontextmanager
 async def lifespan(app):
@@ -80,6 +79,7 @@ ALLOWED_ORIGINS = ["http://localhost:8000", "http://127.0.0.1:8000"] + [
     for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
     if origin.strip()
 ]
+app.add_exception_handler(RequestValidationError, validation_error)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -96,13 +96,13 @@ torch.set_num_threads(1)
 
 #response models
 class RegisterRequest(BaseModel):
-    email: str
-    password: str
-    name: str
+    email: SafeStr
+    password: SafeStr
+    name: SafeStr
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: SafeStr
+    password: SafeStr
 
 class AuthResponse(BaseModel):
     access_token: str
@@ -117,39 +117,6 @@ class ProductResult(BaseModel):
     image_url: Optional[str]
     category: Optional[str]
     score: float
-
-def decode_upload(contents):
-    """Turn uploaded bytes into an upright RGB image, or raise a 4xx."""
-    if not contents:
-        raise HTTPException(400, "The file is empty.")
-    if len(contents) > MAX_UPLOAD_BYTES:
-        raise HTTPException(
-            413, f"The file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
-
-    wrong_type = "Upload a JPEG, PNG, WEBP or GIF image."
-    too_many_pixels = f"The image is over {MAX_IMAGE_PIXELS // 1_000_000} megapixels."
-    try:
-        #open() only reads the header, so size and format are known before decoding
-        img = Image.open(BytesIO(contents), formats=ACCEPTED_FORMATS)
-        width, height = img.size
-        if width * height > MAX_IMAGE_PIXELS:
-            raise HTTPException(413, too_many_pixels)
-        #shrink before rotating and converting, which each copy the whole image
-        if max(img.size) > MAX_WORKING_EDGE:
-            if img.mode in ("1", "P"):
-                img = img.convert("RGB")  #these would otherwise resize without smoothing
-            img.thumbnail((MAX_WORKING_EDGE, MAX_WORKING_EDGE))
-        #phones store photos sideways and record the rotation in EXIF
-        return ImageOps.exif_transpose(img).convert("RGB")
-    except HTTPException:
-        raise
-    except Image.DecompressionBombError:
-        raise HTTPException(413, too_many_pixels)
-    except UnidentifiedImageError:
-        raise HTTPException(400, wrong_type)
-    except Exception:
-        #Pillow raises several unrelated types on damaged files
-        raise HTTPException(400, "The image is damaged and could not be read.")
 
 #endpoints!!!
 @app.get("/health")
@@ -193,7 +160,11 @@ def register(request: RegisterRequest):
 
 #handles logging in
 @app.post("/login", response_model=AuthResponse)
-def login(request: LoginRequest):
+def login(request: LoginRequest, http: Request):
+    #counted up front so parallel guesses cannot slip past, and given back on
+    #success, so only failures use up the limit
+    attempts = f"login:{ratelimit.client_ip(http)}"
+    ratelimit.take(attempts, ratelimit.LOGIN_FAILURES)
     db = SessionLocal()
     try:
         #identifies user using email
@@ -212,6 +183,8 @@ def login(request: LoginRequest):
                 detail="Invalid email or password"
             )
 
+        ratelimit.give_back(attempts)
+
         #create JWT token
         access_token = create_access_token(data={"sub": str(user.id)})
 
@@ -223,6 +196,13 @@ def login(request: LoginRequest):
         )
     finally:
         db.close()
+
+class GroupedResults(BaseModel):
+    listings: List[listings.ListingResult]  #for sale by students
+    catalog: List[ProductResult]  #Amazon reference items, not for sale here
+
+def limit_search(request: Request):
+    ratelimit.take(f"search:{ratelimit.client_ip(request)}", ratelimit.SEARCHES)
 
 def find_products(searcher, embedding, k):
     """The k nearest products as API results. Blocking, so run off the event loop."""
@@ -256,18 +236,35 @@ def find_products(searcher, embedding, k):
     finally:
         db.close()
 
-@app.post("/search", response_model=List[ProductResult])
+@app.post("/search", response_model=Union[List[ProductResult], GroupedResults],
+          dependencies=[Depends(limit_search)])
 async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
+                 grouped: bool = False,
                  encode = Depends(get_encoder), searcher = Depends(get_searcher)):
     #one byte past the limit is enough to know the file is too big
-    contents = await file.read(MAX_UPLOAD_BYTES + 1)
+    contents = await file.read(uploads.MAX_UPLOAD_BYTES + 1)
     #off the event loop, so a slow file cannot stall /health and everyone else
-    img = await anyio.to_thread.run_sync(decode_upload, contents, limiter=decode_limiter)
+    img = await anyio.to_thread.run_sync(uploads.decode_upload, contents,
+                                         limiter=uploads.decode_limiter)
 
     # encoder inference is CPU-heavy; run it off the event loop so other requests aren't blocked
     embedding = await run_in_threadpool(encode, img)
     #no database connection is held until here
-    return await run_in_threadpool(find_products, searcher, embedding, k)
+    catalog = await run_in_threadpool(find_products, searcher, embedding, k)
+    #a bare list by default, which is what the current frontend reads
+    if not grouped:
+        return catalog
+    for_sale = []
+    if LISTINGS_ENABLED:
+        for_sale = await run_in_threadpool(listings.search_listings, embedding, k)
+    return GroupedResults(listings=for_sale, catalog=catalog)
+
+
+if LISTINGS_ENABLED:
+    app.include_router(accounts.router)
+    app.include_router(listings.router)
+    app.include_router(listings.upload_router)
+    app.include_router(admin.router)
 
 
 #serve the frontend from the same origin as the API — dashboard.js uses a

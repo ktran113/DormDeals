@@ -13,6 +13,11 @@ if _test_url and not _test_url.split("?")[0].endswith("_test"):
 os.environ["DATABASE_URL"] = _test_url or f"sqlite:///{_db_dir.name}/test.db"
 os.environ["JWT_SECRET_KEY"] = "test-only-secret-not-used-anywhere-else"
 os.environ["HF_HUB_OFFLINE"] = "1"
+#listings need Postgres; set both ways so a .env cannot change what is tested
+os.environ["LISTINGS_ENABLED"] = "1" if _test_url else "0"
+
+_photo_dir = tempfile.TemporaryDirectory()
+os.environ["PHOTO_DIR"] = _photo_dir.name
 
 import faiss  # noqa: E402
 import numpy as np  # noqa: E402
@@ -21,6 +26,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 import main  # noqa: E402
+import ratelimit  # noqa: E402
 from database import IS_POSTGRES, SessionLocal, engine  # noqa: E402
 from models import EMBEDDING_DIM, Base, Product  # noqa: E402
 from search import FaissSearcher, PgvectorSearcher  # noqa: E402
@@ -33,6 +39,11 @@ def pad(vector):
     out = np.zeros(EMBEDDING_DIM, dtype=np.float32)
     out[:len(vector)] = vector
     return out
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limits():
+    ratelimit.reset()
 
 
 @pytest.fixture

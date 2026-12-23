@@ -29,3 +29,6 @@ dormdeal-context.md
 
 # assembled deploy bundle (regenerate with deploy/prepare_deploy.py)
 deploy/bundle/
+
+# listing photos stored by a local run
+backend/uploads/

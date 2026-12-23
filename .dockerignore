@@ -4,5 +4,6 @@
 **/.env
 .venv
 backend/data
+backend/uploads
 deploy/bundle
 **/__pycache__
