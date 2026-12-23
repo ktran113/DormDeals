@@ -254,10 +254,19 @@ worker polling every second, posting to searchable took a median 0.80 s and at
 most 1.24 s over 30 listings ([results/listing_searchable.md](results/listing_searchable.md));
 a hosted worker on a schedule would be much slower.
 
-It is off unless `LISTINGS_ENABLED=1` on Postgres. There is no frontend for it
-yet, no email is delivered and photos are stored on local disk.
+It is off unless `LISTINGS_ENABLED=1` on Postgres. The screens for it are in the
+new frontend, which is not live yet; no email is delivered and photos are stored
+on local disk.
 [deploy/LISTINGS.md](deploy/LISTINGS.md) covers running it, what is missing and
 the known weaknesses.
+
+## New frontend (not live)
+
+[`web/`](web/) is a React and TypeScript app (Vite, React Router, TanStack Query)
+with API types generated from the backend's OpenAPI schema. It covers search,
+accounts and listings, except "my listings". The live site is still the plain
+JavaScript one in `frontend/`. How to run and test it, and how to switch over:
+[web/README.md](web/README.md).
 
 ## Running it
 
@@ -310,13 +319,15 @@ TEST_DATABASE_URL=postgresql://dormdeals:$POSTGRES_PASSWORD@127.0.0.1:5432/dormd
 ```
 
 CI runs both on every pull request, checks that the migrations match the models
-and builds the Docker image.
+and builds the Docker image. It also type-checks and tests `web/`, checks that its
+API types are current and runs one browser test against the real API with a fake
+encoder.
 
 ## Stack
 
 FastAPI, SQLAlchemy over SQLite or Postgres (pgvector, Alembic), PyTorch + HuggingFace Transformers for SigLIP
 (CLIP for the offline comparison), FAISS or pgvector for vector search, vanilla JS frontend
-with no build step.
+with no build step (its React and TypeScript replacement is in `web/`).
 
 The frontend is hosted on Vercel and the API on Azure Container Apps, where it
 scales to zero when idle. See [deploy/AZURE.md](deploy/AZURE.md).
