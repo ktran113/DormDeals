@@ -33,4 +33,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # the image is built without the data files and is not pushed anywhere
-      - run: docker build -f deploy/Dockerfile .
+      - run: docker build -f deploy/Dockerfile -t dormdeals .
+      # catches a dependency the app imports but the serving requirements lack
+      - run: docker run --rm -e JWT_SECRET_KEY=ci-dummy-not-a-secret dormdeals python -c "import main"
