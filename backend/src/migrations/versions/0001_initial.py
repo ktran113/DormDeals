@@ -42,6 +42,10 @@ def upgrade():
         sa.Column("embedding_siglip", Vector(768)),
         sa.Column("created_at", sa.DateTime()),
     )
+    #a vector is about 3 KB, so by default Postgres moves it out of the table
+    #(TOAST) and every exact scan has to fetch it back, row by row. Inline
+    #storage made the scan several times faster: results/pgvector_vs_faiss.md
+    op.execute("ALTER TABLE products ALTER COLUMN embedding_siglip SET STORAGE PLAIN")
     op.create_index("ix_products_id", "products", ["id"])
     op.create_index("ix_products_asin", "products", ["asin"], unique=True)
     op.create_index("ix_products_category", "products", ["category"])

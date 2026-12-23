@@ -5,8 +5,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from sqlalchemy import inspect, text
 
 from conftest import pad, postgres_only
+from database import engine
 from models import Product
 
 SRC = Path(__file__).parent.parent / "backend" / "src"
@@ -52,3 +54,21 @@ def test_wrong_dimension_is_refused(db):
                    embedding_siglip=np.zeros(512, dtype=np.float32).tobytes()))
     with pytest.raises(Exception, match="768"):
         db.commit()
+
+
+@postgres_only
+def test_migration_builds_the_schema_and_can_be_undone():
+    url = os.environ["TEST_DATABASE_URL"]
+    assert not inspect(engine).has_table("products"), "needs the empty test database"
+    try:
+        out = run(["-m", "alembic", "upgrade", "head"], url)
+        assert out.returncode == 0, out.stderr
+        with engine.connect() as conn:
+            storage = conn.scalar(text(
+                "SELECT attstorage FROM pg_attribute WHERE attname = 'embedding_siglip' "
+                "AND attrelid = 'products'::regclass"))
+        assert storage == "p"  #inline, not moved out of the table
+    finally:
+        out = run(["-m", "alembic", "downgrade", "base"], url)
+    assert out.returncode == 0, out.stderr
+    assert not inspect(engine).has_table("products")
