@@ -1,7 +1,7 @@
 import numpy as np
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey,
-                        Index, Integer, LargeBinary, String, Text, UniqueConstraint, false)
+                        Index, Integer, LargeBinary, String, Text, UniqueConstraint, false, true)
 from sqlalchemy.types import TypeDecorator
 from sqlalchemy.ext.declarative import declarative_base
 from datetime import datetime
@@ -72,6 +72,9 @@ CONDITIONS = ("new", "like_new", "good", "fair")
 AREAS = ("north_campus", "south_campus", "off_campus", "other")
 LISTING_STATUSES = ("active", "sold")
 JOB_STATUSES = ("queued", "running", "done", "failed")
+#sending: a place in the recipient's daily limit is taken, the email may be out
+DELIVERY_STATUSES = ("queued", "sending", "sent", "skipped", "failed")
+MAX_SEARCH_NAME = 100
 MAX_PRICE_CENTS = 1_000_000
 MAX_TITLE = 100
 MAX_DESCRIPTION = 2000
@@ -169,6 +172,8 @@ class Job(Base):
     id = Column(Integer, primary_key=True)
     kind = Column(String, nullable=False)
     listing_id = listing_key()
+    #for a send_alert job; NULL for an embed_listing job
+    delivery_id = Column(Integer, ForeignKey("alert_deliveries.id", ondelete="CASCADE"))
     status = Column(String, nullable=False, default="queued", server_default="queued")
     attempts = Column(Integer, nullable=False, default=0, server_default="0")
     run_after = Column(DateTime, nullable=False, default=datetime.utcnow)
@@ -189,4 +194,46 @@ class Report(Base):
     listing_id = listing_key()
     reporter_id = user_key(nullable=False)
     reason = Column(String, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class SavedSearch(Base):
+    """A photo someone wants to hear about. Only its vector is kept."""
+    __tablename__ = "saved_searches"
+    __table_args__ = (
+        CheckConstraint(f"length(name) <= {MAX_SEARCH_NAME}", name="ck_saved_searches_name"),
+        CheckConstraint(f"max_price_cents >= 0 AND max_price_cents <= {MAX_PRICE_CENTS}",
+                        name="ck_saved_searches_price"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = user_key(nullable=False, index=True)
+    name = Column(String, nullable=False)
+    embedding = Column(Embedding, nullable=False)
+    max_price_cents = Column(Integer)  #NULL: any price
+    active = Column(Boolean, nullable=False, default=True, server_default=true())
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class AlertDelivery(Base):
+    """One email owed to one person about one listing.
+
+    The row outlives the saved search and the listing, so deleting either does
+    not reset the recipient's daily limit.
+    """
+    __tablename__ = "alert_deliveries"
+    __table_args__ = (
+        CheckConstraint(one_of("status", DELIVERY_STATUSES), name="ck_alert_deliveries_status"),
+        UniqueConstraint("saved_search_id", "listing_id", name="uq_alert_deliveries_search"),
+        UniqueConstraint("user_id", "listing_id", name="uq_alert_deliveries_user"),
+        Index("ix_alert_deliveries_user_reserved", "user_id", "reserved_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = user_key(nullable=False)
+    saved_search_id = Column(Integer, ForeignKey("saved_searches.id", ondelete="SET NULL"))
+    listing_id = Column(Integer, ForeignKey("listings.id", ondelete="SET NULL"))
+    status = Column(String, nullable=False, default="queued", server_default="queued")
+    reserved_at = Column(DateTime)  #when it last took a place in the daily limit
+    sent_at = Column(DateTime)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
