@@ -26,10 +26,13 @@ export function EditListing() {
   });
 
   if (id === null) return <NotFound />;
-  if (query.isError) {
-    return <ErrorMessage error={query.error} retry={() => void query.refetch()} />;
+  // only when there is nothing to show: a failed refetch must not take the form away
+  if (!query.data) {
+    if (query.isError) {
+      return <ErrorMessage error={query.error} retry={() => void query.refetch()} />;
+    }
+    return <Loading what="Loading the listing..." />;
   }
-  if (!query.data) return <Loading what="Loading the listing..." />;
   if (!query.data.is_owner) {
     return (
       <Notice title="Not your listing">

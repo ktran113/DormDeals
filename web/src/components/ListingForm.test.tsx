@@ -1,3 +1,4 @@
+import { focusManager } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test } from "vitest";
@@ -124,4 +125,26 @@ test("editing sends the changed fields and no photos", async () => {
     condition: "good",
     area: "north_campus",
   });
+});
+
+test("a failed refetch does not take the edit form away", async () => {
+  let asked = 0;
+  fakeApi({
+    "GET /health": health,
+    "GET /account": account(),
+    "GET /listings/7": () =>
+      ++asked === 1 ? json(listing()) : json({ detail: "Try later." }, 400),
+  });
+  renderApp("/listings/7/edit");
+  const title = await screen.findByLabelText("Title");
+  await userEvent.type(title, " XL");
+
+  // coming back to the tab refetches
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await waitFor(() => expect(asked).toBe(2));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  expect(screen.getByLabelText("Title")).toHaveValue("Desk lamp XL");
+  focusManager.setFocused(undefined);
 });
