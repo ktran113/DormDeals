@@ -19,3 +19,8 @@ jobs:
           curl --fail --silent --show-error --max-time 120 --retry 3 --retry-delay 10 \
             "$BACKEND_URL/health" | tee health.json
           jq -e '.status == "ok" and .indexed > 0' health.json
+          # with listings on, also fail if the job queue is stuck or jobs keep failing
+          if jq -e '.listings' health.json > /dev/null; then
+            curl --fail --silent --show-error --max-time 120 --retry 3 --retry-delay 10 \
+              "$BACKEND_URL/health/queue"
+          fi
