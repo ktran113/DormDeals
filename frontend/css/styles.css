@@ -406,3 +406,5 @@ a { text-decoration: none; }
 .privacy p, .privacy li { margin-bottom: 10px; color: var(--ink-2); line-height: 1.6; }
 .privacy ul { padding-left: 20px; }
 .privacy a  { color: var(--orange); font-weight: 700; }
+.page-footnote { margin-top: 24px; font-size: 0.82rem; }
+.page-footnote a { color: var(--ink-3); }
