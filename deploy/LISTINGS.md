@@ -8,7 +8,7 @@ site behaves as before, apart from the login and search limits below.
 ## Try it locally
 
 With Postgres migrated (`alembic upgrade head` from `backend/src/`), set
-`LISTINGS_ENABLED=1`, start the API, and in a second terminal start the worker
+`LISTINGS_ENABLED=1` and `MAIL_TO_CONSOLE=1`, start the API, and in a second terminal start the worker
 with the same `DATABASE_URL` and `PHOTO_DIR`:
 
 ```bash
@@ -18,7 +18,7 @@ python worker.py          # polls; `python worker.py --drain` runs once and exit
 
 The endpoints are listed at `/docs`. Register with a `@umd.edu` or
 `@terpmail.umd.edu` address, call `POST /verify/request`, copy the code from the
-server's output and send it to `POST /verify`, logged in as the same account.
+server's output (printed only because of `MAIL_TO_CONSOLE=1`) and send it to `POST /verify`, logged in as the same account.
 
 A new listing is searchable once the worker has embedded its first photo
 (`search_state`, shown to the owner, goes from `processing` to `searchable`, or
@@ -34,6 +34,7 @@ Editing a listing changes its title, description, price, condition and area.
 | setting | default | meaning |
 |---|---|---|
 | `LISTINGS_ENABLED` | off | `1` registers the listing routes |
+| `MAIL_TO_CONSOLE` | off | `1` prints emails, with addresses and live codes, for local development. Never set it on a server |
 | `PHOTO_DIR` | `backend/uploads/` | photo storage; refused inside `backend/data/` |
 | `ADMIN_EMAILS` | none | comma-separated; applies to accounts that verified one |
 | `LOGIN_FAILURE_LIMIT` | 50 | failed logins per client address in 15 minutes |
@@ -79,9 +80,10 @@ done
   this is a deviation that Ken still has to approve. A container's disk is
   emptied on restart, and a worker in another container cannot see the API's
   disk, so this is needed before any hosted worker.
-- **Real email.** `send_email` in `backend/src/mailer.py` only prints the
-  message, **including the live verification code**, to the server log. Nothing
-  is delivered, and anyone who can read the log can verify any account.
+- **Real email.** `send_email` in `backend/src/mailer.py` delivers nothing, so
+  nobody can verify an account. With `MAIL_TO_CONSOLE=1` it prints the message,
+  **including the live verification code**, and anyone who can read the log can
+  then verify any account.
 - **Somewhere to run the worker.**
 
 Nothing below has been signed up for. Figures are from the linked pages, fetched
