@@ -3,7 +3,7 @@ from sqlalchemy.orm import sessionmaker
 from pathlib import Path
 import os
 from dotenv import load_dotenv
-from models import Base
+from models import Base, Product, User
 
 load_dotenv()
 
@@ -38,7 +38,9 @@ def init_db():
     #SQLite only, for local use and the offline pipeline. The Postgres schema
     #comes from Alembic: run `alembic upgrade head` from backend/src/.
     if not IS_POSTGRES:
-        Base.metadata.create_all(bind=engine)
+        #only these two. The listing tables are Postgres only, and creating them
+        #here would add them to the database file in backend/data/
+        Base.metadata.create_all(bind=engine, tables=[User.__table__, Product.__table__])
 
 
 def get_db():

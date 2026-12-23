@@ -1,6 +1,7 @@
 import numpy as np
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Column, Integer, String, Float, DateTime, LargeBinary, Text
+from sqlalchemy import (Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey,
+                        Index, Integer, LargeBinary, String, Text, UniqueConstraint, false)
 from sqlalchemy.types import TypeDecorator
 from sqlalchemy.ext.declarative import declarative_base
 from datetime import datetime
@@ -62,3 +63,129 @@ class Product(Base):
     #second encoder, for the CLIP vs SigLIP comparison; 768-dim
     embedding_siglip = Column(Embedding, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+#--- student listings. Postgres only: see init_db in database.py ---
+
+CONDITIONS = ("new", "like_new", "good", "fair")
+#a fixed list, so nobody types in an address
+AREAS = ("north_campus", "south_campus", "off_campus", "other")
+LISTING_STATUSES = ("active", "sold")
+JOB_STATUSES = ("queued", "running", "done", "failed")
+MAX_PRICE_CENTS = 1_000_000
+MAX_TITLE = 100
+MAX_DESCRIPTION = 2000
+MAX_REASON = 500
+MAX_PHOTOS = 4
+
+
+def one_of(column, values):
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+def user_key(**options):
+    return Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), **options)
+
+
+def listing_key():
+    return Column(Integer, ForeignKey("listings.id", ondelete="CASCADE"), nullable=False)
+
+
+#not columns on users: the deployed SQLite file has no such columns and
+#create_all does not add them, so login would break
+class UserVerification(Base):
+    __tablename__ = "user_verifications"
+
+    user_id = user_key(primary_key=True, autoincrement=False)
+    email = Column(String, unique=True, nullable=False)  #normalised UMD address
+    verified_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EmailToken(Base):
+    __tablename__ = "email_tokens"
+
+    id = Column(Integer, primary_key=True)
+    user_id = user_key(nullable=False, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False)  #SHA-256, hex
+    email = Column(String, nullable=False)  #the address it was sent to
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime)
+
+
+class Listing(Base):
+    __tablename__ = "listings"
+    __table_args__ = (
+        CheckConstraint(f"length(trim(title)) > 0 AND length(title) <= {MAX_TITLE}",
+                        name="ck_listings_title"),
+        CheckConstraint(f"length(description) <= {MAX_DESCRIPTION}",
+                        name="ck_listings_description"),
+        CheckConstraint(f"price_cents >= 0 AND price_cents <= {MAX_PRICE_CENTS}",
+                        name="ck_listings_price"),
+        CheckConstraint(one_of("condition", CONDITIONS), name="ck_listings_condition"),
+        CheckConstraint(one_of("area", AREAS), name="ck_listings_area"),
+        CheckConstraint(one_of("status", LISTING_STATUSES), name="ck_listings_status"),
+        Index("ix_listings_created_at_id", "created_at", "id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    owner_id = user_key(nullable=False, index=True)
+    title = Column(String, nullable=False)
+    description = Column(Text, nullable=False, default="")
+    price_cents = Column(Integer, nullable=False)
+    condition = Column(String, nullable=False)
+    area = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="active", server_default="active")
+    hidden = Column(Boolean, nullable=False, default=False, server_default=false())
+    #of the cover photo; NULL until the worker has embedded it
+    embedding = Column(Embedding, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow,
+                        onupdate=datetime.utcnow)
+
+
+class ListingImage(Base):
+    __tablename__ = "listing_images"
+    #with the unique pair, this caps a listing at MAX_PHOTOS
+    __table_args__ = (
+        CheckConstraint(f"position >= 0 AND position < {MAX_PHOTOS}",
+                        name="ck_listing_images_position"),
+        UniqueConstraint("listing_id", "position", name="uq_listing_images_position"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    listing_id = listing_key()
+    position = Column(Integer, nullable=False)  #0 is the cover
+    key = Column(String, nullable=False)  #name in the photo store
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+    __table_args__ = (
+        CheckConstraint(one_of("status", JOB_STATUSES), name="ck_jobs_status"),
+        Index("ix_jobs_status_run_after", "status", "run_after"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(String, nullable=False)
+    listing_id = listing_key()
+    status = Column(String, nullable=False, default="queued", server_default="queued")
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    run_after = Column(DateTime, nullable=False, default=datetime.utcnow)
+    locked_at = Column(DateTime)
+    last_error = Column(Text)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class Report(Base):
+    __tablename__ = "reports"
+    __table_args__ = (
+        CheckConstraint(f"length(reason) <= {MAX_REASON}", name="ck_reports_reason"),
+        UniqueConstraint("listing_id", "reporter_id", name="uq_reports_once"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    listing_id = listing_key()
+    reporter_id = user_key(nullable=False)
+    reason = Column(String, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)

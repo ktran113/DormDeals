@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from conftest import pad, postgres_only
 from database import engine
@@ -54,6 +56,43 @@ def test_wrong_dimension_is_refused(db):
                    embedding_siglip=np.zeros(512, dtype=np.float32).tobytes()))
     with pytest.raises(Exception, match="768"):
         db.commit()
+
+
+def test_sqlite_gets_only_the_tables_the_live_site_has(tmp_path):
+    path = tmp_path / "x.db"
+    out = run(["-c", "import database; database.init_db()"], f"sqlite:///{path}")
+    assert out.returncode == 0, out.stderr
+    with sqlite3.connect(path) as con:
+        names = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert names == {"users", "products"}
+
+
+@postgres_only
+def test_migrated_schema_enforces_listing_rules():
+    url = os.environ["TEST_DATABASE_URL"]
+    assert not inspect(engine).has_table("products"), "needs the empty test database"
+    good = {"title": "Lamp", "description": "", "price_cents": 500, "condition": "good",
+            "area": "other", "status": "active"}
+    bad = [{"title": "  "}, {"title": "x" * 101}, {"description": "x" * 2001},
+           {"price_cents": -1}, {"price_cents": 1_000_001}, {"condition": "broken"},
+           {"area": "1 Main St"}, {"status": "gone"}]
+    insert = text(
+        "INSERT INTO listings (owner_id, title, description, price_cents, condition, area, "
+        "status, created_at, updated_at) VALUES (1, :title, :description, :price_cents, "
+        ":condition, :area, :status, now(), now())")
+    try:
+        out = run(["-m", "alembic", "upgrade", "head"], url)
+        assert out.returncode == 0, out.stderr
+        with engine.begin() as conn:
+            conn.execute(text("INSERT INTO users (id, email, password, name) "
+                              "VALUES (1, 'a@umd.edu', 'x', 'A')"))
+            conn.execute(insert, good)
+        for change in bad:
+            with pytest.raises(IntegrityError), engine.begin() as conn:
+                conn.execute(insert, {**good, **change})
+    finally:
+        out = run(["-m", "alembic", "downgrade", "base"], url)
+    assert out.returncode == 0, out.stderr
 
 
 @postgres_only
