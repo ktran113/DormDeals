@@ -19,6 +19,7 @@ import mailer
 import ratelimit
 from auth import get_current_user_id, verify_token
 from database import SessionLocal
+from fields import SafeStr
 from models import EmailToken, User, UserVerification
 
 UMD_DOMAINS = ("umd.edu", "terpmail.umd.edu")
@@ -85,7 +86,7 @@ class VerificationStatus(BaseModel):
 
 
 class ConfirmRequest(BaseModel):
-    token: str
+    token: SafeStr
 
 
 @router.post("/verify/request", response_model=VerificationStatus)

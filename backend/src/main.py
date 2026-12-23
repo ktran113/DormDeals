@@ -1,5 +1,6 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Depends, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
 from typing import List, Optional
 from contextlib import asynccontextmanager
 import anyio
@@ -19,6 +20,7 @@ from auth import hash_password, verify_password, create_access_token
 from database import IS_POSTGRES, SessionLocal, init_db
 from models import User, Product
 from embeddings_siglip import gen_embeddings, load_model
+from fields import SafeStr, validation_error
 from search import FaissSearcher, PgvectorSearcher
 import ratelimit
 import uploads
@@ -76,6 +78,7 @@ ALLOWED_ORIGINS = ["http://localhost:8000", "http://127.0.0.1:8000"] + [
     for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
     if origin.strip()
 ]
+app.add_exception_handler(RequestValidationError, validation_error)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -92,13 +95,13 @@ torch.set_num_threads(1)
 
 #response models
 class RegisterRequest(BaseModel):
-    email: str
-    password: str
-    name: str
+    email: SafeStr
+    password: SafeStr
+    name: SafeStr
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: SafeStr
+    password: SafeStr
 
 class AuthResponse(BaseModel):
     access_token: str
