@@ -26,6 +26,9 @@ A new listing is searchable once the worker has embedded its first photo
 `{"listings": [...], "catalog": [...]}`; without it, the catalog list as before.
 There is no retry button for a failed listing: delete it and post it again.
 
+Editing a listing changes its title, description, price, condition and area.
+**Photos cannot be changed**; delete the listing and post it again.
+
 ## Settings
 
 | setting | default | meaning |
@@ -70,7 +73,8 @@ done
 
 ## Before this can go live
 
-- **A managed Postgres** ([DATABASE.md](DATABASE.md)).
+- **A managed Postgres** ([DATABASE.md](DATABASE.md)). Replace
+  `JWT_SECRET_KEY` when moving to it, as [AZURE.md](AZURE.md) describes.
 - **Object storage.** Photos are on local disk. PLAN.md asks for object storage;
   this is a deviation that Ken still has to approve. A container's disk is
   emptied on restart, and a worker in another container cannot see the API's
@@ -122,9 +126,13 @@ Sources: [Container Apps pricing](https://azure.microsoft.com/en-us/pricing/deta
 
 | | free | beyond that |
 |---|---|---|
-| Cloudflare R2 | 10 GB-month, 1 million writes, 10 million reads, free egress | $0.0185 per GB-month |
+| Cloudflare R2 | 10 GB-month, 1 million writes, 10 million reads, free egress | $0.0185 per GB-month (see below) |
 | Supabase Storage | 1 GB, 5 GB egress; project pauses after a week idle | paid plan |
 | Azure Blob, Hot LRS | none found; would use student credit | $0.0208 per GB-month, $0.05 per 10,000 writes, $0.004 per 10,000 reads |
+
+R2's page says its Standard storage price is rising from $0.015 to $0.0185, and
+that existing pay-as-you-go subscriptions keep the old rate until 2027-03-15. A
+new one would pay $0.0185.
 
 **Recommendation:** R2 for the free allowance, **if it can be enabled without a
 payment method**. Its pricing page does not say, so check that first; otherwise
