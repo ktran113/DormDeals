@@ -14,6 +14,7 @@ import contextvars
 import json
 import logging
 import math
+import re
 import sys
 import threading
 import time
@@ -31,6 +32,8 @@ FIELDS = ("method", "route", "status", "ms", "job_id", "listing_id", "kind", "re
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 
 log = logging.getLogger("api")
+#the name at the start of a traceback's last line, without the message after it
+ERROR_NAME = re.compile(r"((?:\w+\.)*\w*(?:Error|Exception|Exit|Interrupt|Timeout))(?::|$)")
 KEPT = 1000  #how many recent requests the percentiles are taken over
 
 
@@ -103,8 +106,9 @@ def _message(record):
         return type(record.msg).__name__
     #uvicorn reports a failed startup as a ready-made traceback, message included
     if "Traceback (most recent call last)" in record.msg:
-        return "\n".join(line.strip() for line in record.msg.splitlines()
-                         if line.startswith('  File "'))
+        lines = record.msg.splitlines()
+        where = [line.strip() for line in lines if line.startswith('  File "')]
+        return "\n".join(where + [m[1] for m in map(ERROR_NAME.match, lines) if m])
     #numbers are safe to fill in; text may be a URL, a query or an address
     if isinstance(record.args, tuple) and all(isinstance(a, (int, float)) for a in record.args):
         return record.getMessage()
@@ -185,12 +189,14 @@ class RequestLog:
         rid = new_request_id()
         token = request_id.set(rid)
         status = 500  #what the server answers if the app raises before starting
+        started = False
         start = time.perf_counter()
 
         async def send_with_id(message):
-            nonlocal status
+            nonlocal status, started
             if message["type"] == "http.response.start":
                 status = message["status"]
+                started = True
                 message["headers"] = [*message.get("headers", []),
                                       (b"x-request-id", rid.encode())]
             await send(message)
@@ -200,6 +206,11 @@ class RequestLog:
         except Exception:
             status = 500
             log.exception("unhandled error")
+            #answered here so that the reply carries the ID; the error still propagates
+            if not started:
+                await send_with_id({"type": "http.response.start", "status": 500,
+                                    "headers": [(b"content-type", b"text/plain; charset=utf-8")]})
+                await send({"type": "http.response.body", "body": b"Internal Server Error"})
             raise
         finally:
             self.finish(scope, status, (time.perf_counter() - start) * 1000)

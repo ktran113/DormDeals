@@ -76,7 +76,8 @@ def test_an_unknown_path_is_not_logged(lines):
 
 def test_an_unhandled_error_logs_where_but_not_what(lines):
     response = TestClient(small_app(), raise_server_exceptions=False).get("/broken")
-    assert response.status_code == 500
+    assert response.status_code == 500 and response.text == "Internal Server Error"
+    assert response.headers["x-request-id"] == ours(lines)[-1]["request_id"]
     error = next(x for x in lines if x["message"] == "unhandled error")
     assert error["error"] == ["ValueError"] and any("in broken" in f for f in error["stack"])
     assert ours(lines)[-1]["status"] == 500
@@ -89,10 +90,12 @@ def test_other_libraries_text_arguments_and_tracebacks_are_dropped(lines):
     library.warning("GET %s", "http://x/?token=s3cret")
     library.error(ValueError("s3cret"))
     library.error('Traceback (most recent call last):\n  File "a.py", line 1, in f\n'
-                  "    raise ValueError('s3cret')\nValueError: s3cret")
+                  "    raise ValueError('s3cret')\nsqlalchemy.exc.OperationalError: s3cret\n"
+                  "DETAIL: s3cret")
     library.warning("waited %d s", 5)
     assert [x["message"] for x in lines] == [
-        "GET %s", "ValueError", 'File "a.py", line 1, in f', "waited 5 s"]
+        "GET %s", "ValueError", 'File "a.py", line 1, in f\nsqlalchemy.exc.OperationalError',
+        "waited 5 s"]
 
 
 def test_uvicorn_keeps_no_access_log_and_reports_through_ours():
@@ -183,6 +186,6 @@ def test_the_status_script_leaves_the_sqlite_file_alone(tmp_path):
     out = subprocess.run(
         [sys.executable, "scripts/status.py", "--url", ""], cwd=SRC, capture_output=True,
         text=True, env={**os.environ, "DATABASE_URL": f"sqlite:///{path}"})
-    assert out.returncode == 0, out.stderr
-    assert "no queue or usage counts" in out.stdout
+    assert out.returncode == 2, out.stderr
+    assert "no queue or usage counts" in out.stdout and "Nothing was checked" in out.stdout
     assert not path.exists()
