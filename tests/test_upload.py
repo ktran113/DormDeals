@@ -1,3 +1,4 @@
+import asyncio
 from io import BytesIO
 
 import pytest
@@ -92,3 +93,33 @@ def test_decompression_bomb(client, monkeypatch):
     #Pillow raises this from open() at twice its own limit
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
     assert upload(client, image_bytes("PNG", size=(50, 50))).status_code == 413
+
+
+def test_other_parsers_are_never_run(client, monkeypatch):
+    #Pillow's XBM parser is one of those a tiny file can stall
+    Image.init()
+    ran = []
+    _, accept = Image.OPEN["XBM"]
+    monkeypatch.setitem(Image.OPEN, "XBM", (lambda *args: ran.append(True), accept))
+
+    response = upload(client, b"#define x_width 1\n#define x_height 1\n")
+    assert response.status_code == 400
+    assert "JPEG, PNG, WEBP or GIF" in response.json()["detail"]
+    assert not ran
+
+
+def test_decoding_runs_off_the_event_loop(client, monkeypatch):
+    real = main.decode_upload
+    on_loop = []
+
+    def spy(contents):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:
+            on_loop.append(False)
+        return real(contents)
+
+    monkeypatch.setattr(main, "decode_upload", spy)
+    assert upload(client, image_bytes("PNG")).status_code == 200
+    assert on_loop == [False]

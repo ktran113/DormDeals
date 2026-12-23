@@ -28,8 +28,9 @@ id_map = None
 #48 MP phone photos (8064x6048) fit under both limits
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 MAX_IMAGE_PIXELS = 60_000_000
-#MPO is what Pillow calls the multi-picture JPEGs some phones save
-ACCEPTED_FORMATS = ("JPEG", "MPO", "PNG", "WEBP", "GIF")
+#Pillow only tries these parsers, so a file cannot reach any of its many others.
+#The JPEG one also reads the multi-picture (MPO) photos some phones save.
+ACCEPTED_FORMATS = ("JPEG", "PNG", "WEBP", "GIF")
 
 @asynccontextmanager
 async def lifespan(app):
@@ -119,9 +120,7 @@ def decode_upload(contents):
     too_many_pixels = f"The image is over {MAX_IMAGE_PIXELS // 1_000_000} megapixels."
     try:
         #open() only reads the header, so size and format are known before decoding
-        img = Image.open(BytesIO(contents))
-        if img.format not in ACCEPTED_FORMATS:
-            raise HTTPException(400, wrong_type)
+        img = Image.open(BytesIO(contents), formats=ACCEPTED_FORMATS)
         width, height = img.size
         if width * height > MAX_IMAGE_PIXELS:
             raise HTTPException(413, too_many_pixels)
@@ -217,7 +216,8 @@ async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
     index, ids = loaded
     #one byte past the limit is enough to know the file is too big
     contents = await file.read(MAX_UPLOAD_BYTES + 1)
-    img = decode_upload(contents)
+    #off the event loop, so a slow file cannot stall /health and everyone else
+    img = await run_in_threadpool(decode_upload, contents)
 
     # encoder inference is CPU-heavy; run it off the event loop so other requests aren't blocked
     embedding = await run_in_threadpool(encode, img)
