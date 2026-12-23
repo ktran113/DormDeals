@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Depends
+from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from typing import List, Optional
 from contextlib import asynccontextmanager
@@ -18,6 +18,7 @@ from database import IS_POSTGRES, SessionLocal, init_db
 from models import User, Product
 from embeddings_siglip import gen_embeddings, load_model
 from search import FaissSearcher, PgvectorSearcher
+import ratelimit
 import uploads
 
 DATA_DIR = Path(__file__).parent.parent / "data"
@@ -147,7 +148,11 @@ def register(request: RegisterRequest):
 
 #handles logging in
 @app.post("/login", response_model=AuthResponse)
-def login(request: LoginRequest):
+def login(request: LoginRequest, http: Request):
+    #counted up front so parallel guesses cannot slip past, and given back on
+    #success, so only failures use up the limit
+    attempts = f"login:{ratelimit.client_ip(http)}"
+    ratelimit.take(attempts, ratelimit.LOGIN_FAILURES)
     db = SessionLocal()
     try:
         #identifies user using email
@@ -165,6 +170,8 @@ def login(request: LoginRequest):
                 status_code=401,
                 detail="Invalid email or password"
             )
+
+        ratelimit.give_back(attempts)
 
         #create JWT token
         access_token = create_access_token(data={"sub": str(user.id)})

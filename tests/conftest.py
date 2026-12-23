@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 import main  # noqa: E402
+import ratelimit  # noqa: E402
 from database import IS_POSTGRES, SessionLocal, engine  # noqa: E402
 from models import EMBEDDING_DIM, Base, Product  # noqa: E402
 from search import FaissSearcher, PgvectorSearcher  # noqa: E402
@@ -33,6 +34,11 @@ def pad(vector):
     out = np.zeros(EMBEDDING_DIM, dtype=np.float32)
     out[:len(vector)] = vector
     return out
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limits():
+    ratelimit.reset()
 
 
 @pytest.fixture
