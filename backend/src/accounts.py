@@ -81,6 +81,29 @@ def token_hash(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def limit_emails(http, viewer, address):
+    """Client first, then account, then inbox; a refusal uses up none of them.
+
+    The inbox limit only counts accounts registered under another spelling of the
+    address (+tag or capitals), of which anyone can make many. The one account
+    registered under the address itself is exempt, so they cannot use up its
+    owner's quota.
+    """
+    limits = [(f"mail-client:{ratelimit.client_ip(http)}", ratelimit.EMAILS_PER_CLIENT),
+              (f"mail-account:{viewer.id}", ratelimit.EMAILS_PER_ACCOUNT)]
+    if viewer.email != address:
+        limits.append((f"mail-to:{address}", ratelimit.EMAILS_PER_ADDRESS))
+    taken = []
+    try:
+        for key, limit in limits:
+            ratelimit.take(key, limit)
+            taken.append(key)
+    except HTTPException:
+        for key in taken:
+            ratelimit.give_back(key)
+        raise
+
+
 class VerificationStatus(BaseModel):
     verified: bool
 
@@ -96,9 +119,7 @@ def request_verification(http: Request, viewer: Viewer = Depends(current_user)):
     address = umd_address(viewer.email)
     if address is None:
         raise HTTPException(400, "Only @umd.edu and @terpmail.umd.edu addresses can be verified.")
-    #per address, so new accounts cannot be used to flood one inbox, and per client
-    ratelimit.take(f"mail-to:{address}", ratelimit.EMAILS_SENT)
-    ratelimit.take(f"mail-from:{ratelimit.client_ip(http)}", ratelimit.EMAILS_SENT)
+    limit_emails(http, viewer, address)
 
     token = secrets.token_urlsafe(32)
     now = datetime.utcnow()

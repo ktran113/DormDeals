@@ -64,3 +64,8 @@ def test_old_keys_are_evicted(monkeypatch):
     for key in "efg":  #none expired: the oldest goes
         ratelimit.take(key, (1, 60))
     assert set(ratelimit._hits) == {"e", "f", "g"}
+
+
+def test_a_limit_of_zero_is_off():
+    for _ in range(100):
+        ratelimit.take("k", (0, 60))

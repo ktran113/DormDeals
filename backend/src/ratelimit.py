@@ -11,9 +11,18 @@ import time
 
 from fastapi import HTTPException
 
-#(number of hits, window in seconds); the number can be changed per deployment
-LOGIN_FAILURES = (int(os.getenv("LOGIN_FAILURE_LIMIT", "10")), 15 * 60)
-EMAILS_SENT = (int(os.getenv("EMAIL_SEND_LIMIT", "3")), 60 * 60)
+
+def _limit(name, default, window):
+    """(hits, window in seconds). The number can be set by env var; 0 turns it off."""
+    return int(os.getenv(name, default)), window
+
+
+#a campus network puts many students behind one address, so the per-address
+#limits are generous; the tight ones are per account
+LOGIN_FAILURES = _limit("LOGIN_FAILURE_LIMIT", 50, 15 * 60)  #per client address
+EMAILS_PER_ACCOUNT = _limit("EMAIL_ACCOUNT_LIMIT", 3, 60 * 60)
+EMAILS_PER_ADDRESS = _limit("EMAIL_ADDRESS_LIMIT", 10, 60 * 60)  #see accounts.py
+EMAILS_PER_CLIENT = _limit("EMAIL_CLIENT_LIMIT", 30, 60 * 60)
 
 MAX_KEYS = 10_000
 _hits = {}  #key -> (window, hit times)
@@ -28,6 +37,8 @@ def reset():
 def take(key, limit):
     """Record a hit, or raise 429 if the key already has `limit` in the window."""
     count, window = limit
+    if not count:
+        return
     now = time.monotonic()
     with _lock:
         if key not in _hits and len(_hits) >= MAX_KEYS:

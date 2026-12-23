@@ -123,21 +123,35 @@ def test_other_domains_get_no_email(client, outbox):
     assert outbox == []
 
 
-def test_sending_is_limited_per_address(client, outbox, monkeypatch):
-    monkeypatch.setattr(ratelimit, "EMAILS_SENT", (2, 3600))
-    first = register(client, "ada@umd.edu")
-    second = register(client, "ada+two@umd.edu")
-    assert send(client, first).status_code == 200
-    ip = {"X-Forwarded-For": "203.0.113.9"}
-    assert send(client, {**second, **ip}).status_code == 200
-    assert send(client, {**second, **ip}).status_code == 429
+def test_sending_is_limited_per_account(client, outbox, monkeypatch):
+    monkeypatch.setattr(ratelimit, "EMAILS_PER_ACCOUNT", (2, 3600))
+    auth = register(client)
+    assert [send(client, auth).status_code for _ in range(3)] == [200, 200, 429]
     assert len(outbox) == 2
 
 
+def test_other_spellings_cannot_use_up_the_owners_emails(client, outbox, monkeypatch):
+    monkeypatch.setattr(ratelimit, "EMAILS_PER_ADDRESS", (2, 3600))
+    others = [register(client, f"ada+{n}@umd.edu") for n in range(3)]
+    assert [send(client, auth).status_code for auth in others] == [200, 200, 429]
+    assert send(client, register(client, "ada@umd.edu")).status_code == 200
+    assert len(outbox) == 3
+
+
 def test_sending_is_limited_per_client(client, outbox, monkeypatch):
-    monkeypatch.setattr(ratelimit, "EMAILS_SENT", (2, 3600))
+    monkeypatch.setattr(ratelimit, "EMAILS_PER_CLIENT", (2, 3600))
     codes = [send(client, register(client, f"u{n}@umd.edu")).status_code for n in range(3)]
     assert codes == [200, 200, 429]
+
+
+def test_a_refused_client_uses_up_no_other_quota(client, outbox, monkeypatch):
+    monkeypatch.setattr(ratelimit, "EMAILS_PER_CLIENT", (1, 3600))
+    monkeypatch.setattr(ratelimit, "EMAILS_PER_ACCOUNT", (1, 3600))
+    monkeypatch.setattr(ratelimit, "EMAILS_PER_ADDRESS", (1, 3600))
+    send(client, register(client, "bob@umd.edu"))
+    auth = register(client, "Ada@umd.edu")
+    assert send(client, auth).status_code == 429
+    assert send(client, {**auth, "X-Forwarded-For": "203.0.113.9"}).status_code == 200
 
 
 def test_a_deleted_account_cannot_use_its_token(client, db, outbox):
