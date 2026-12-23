@@ -16,6 +16,9 @@ os.environ["HF_HUB_OFFLINE"] = "1"
 #listings need Postgres; set both ways so a .env cannot change what is tested
 os.environ["LISTINGS_ENABLED"] = "1" if _test_url else "0"
 
+_photo_dir = tempfile.TemporaryDirectory()
+os.environ["PHOTO_DIR"] = _photo_dir.name
+
 import faiss  # noqa: E402
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402
