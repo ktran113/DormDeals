@@ -58,6 +58,8 @@ def db():
     if IS_POSTGRES:
         with engine.begin() as conn:
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+    #the browser test's server leaves its rows in the database it was given
+    Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     session = SessionLocal()
     yield session
