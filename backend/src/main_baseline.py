@@ -28,7 +28,7 @@ from PIL import Image
 from pydantic import BaseModel
 
 from database import SessionLocal, init_db
-from embeddings_siglip import gen_embeddings
+from embeddings_siglip import gen_embeddings, load_model
 from models import Product
 
 app = FastAPI(title="DormDeals (pre-optimisation baseline)")
@@ -43,6 +43,7 @@ id_map = None
 def startup():
     global faiss_index, id_map
     init_db()
+    load_model()
     faiss_index = faiss.read_index(str(DATA_DIR / "products_siglip.index"))
     id_map = np.load(str(DATA_DIR / "id_map_siglip.npy"))
     print(f"FAISS index loaded ({faiss_index.ntotal} vectors)")

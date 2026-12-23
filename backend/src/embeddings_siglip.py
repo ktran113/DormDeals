@@ -19,14 +19,23 @@ from transformers import AutoImageProcessor, SiglipVisionModel
 
 MODEL_ID = "google/siglip-base-patch16-224"
 
-#vision tower only — AutoProcessor would pull in SigLIP's SentencePiece
-#tokenizer, which is never used here
-model = SiglipVisionModel.from_pretrained(MODEL_ID)
-processor = AutoImageProcessor.from_pretrained(MODEL_ID)
-model.eval()  #eval mode disables dropout
+#loaded by load_model, not on import, so tests can import the app without it
+model = None
+processor = None
+
+
+def load_model():
+    global model, processor
+    if model is None:
+        #vision tower only — AutoProcessor would pull in SigLIP's SentencePiece
+        #tokenizer, which is never used here
+        model = SiglipVisionModel.from_pretrained(MODEL_ID)
+        processor = AutoImageProcessor.from_pretrained(MODEL_ID)
+        model.eval()  #eval mode disables dropout
 
 
 def gen_embeddings(img):
+    load_model()
     inputs = processor(images=img, return_tensors="pt")
     with torch.no_grad():
         outputs = model(**inputs)
