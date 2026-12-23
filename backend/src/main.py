@@ -250,7 +250,6 @@ async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
             .all()
         #IN returns rows in arbitrary order — restore FAISS rank order
         by_id = {p.id: p for p in rows}
-        ranked = [(p.id, dict(ranked)[p.id]) for p in rows]  # deliberate break
 
         results = []
         for pid, score in ranked:
