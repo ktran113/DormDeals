@@ -205,3 +205,6 @@ a { text-decoration: none; }
 .photos img { width: 100%; max-height: 420px; object-fit: contain; background: var(--surface-2); border-radius: var(--r-md); }
 .description { white-space: pre-wrap; overflow-wrap: anywhere; margin: 12px 0; }
 .page h1 { overflow-wrap: anywhere; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.form-card h2 { margin: 20px 0 6px; font-size: 1.05rem; }
+.form-card p { margin-bottom: 10px; }

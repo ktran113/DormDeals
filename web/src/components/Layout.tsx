@@ -1,4 +1,5 @@
-import { Link, NavLink, Outlet, useNavigate } from "react-router";
+import { useEffect } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useListingsStatus } from "../api/health";
 import { clearSession, useSession } from "../auth/session";
 import { useAccount } from "../auth/useAccount";
@@ -7,6 +8,16 @@ export function Layout() {
   const { session, expired } = useSession();
   const listings = useListingsStatus();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Log out after leaving the page, not before: clearing the session on a page
+  // that needs a login would send its guard to the login page first.
+  useEffect(() => {
+    if (!(location.state as { logout?: boolean } | null)?.logout) return;
+    clearSession();
+    // forget the flag, so that going back here later does not log out again
+    void navigate(location.pathname, { replace: true });
+  }, [location, navigate]);
   // checked on every page, so that an expired login is noticed
   useAccount();
 
@@ -46,10 +57,7 @@ export function Layout() {
               <button
                 type="button"
                 className="nav-link"
-                onClick={() => {
-                  clearSession();
-                  void navigate("/");
-                }}
+                onClick={() => void navigate("/", { state: { logout: true } })}
               >
                 Log out
               </button>
