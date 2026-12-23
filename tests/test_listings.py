@@ -6,12 +6,13 @@ import pytest
 from PIL import Image
 from starlette.requests import Request
 
+import jobs
 import listings
 import photos
 import uploads
 from auth import create_access_token
 from conftest import postgres_only
-from models import Listing, ListingImage, User, UserVerification
+from models import Job, Listing, ListingImage, User, UserVerification
 
 pytestmark = postgres_only
 
@@ -322,3 +323,28 @@ def test_times_say_they_are_utc(client, ada):
     body = post(client, ada).json()
     for name in ("created_at", "updated_at"):
         assert datetime.fromisoformat(body[name]).utcoffset().total_seconds() == 0
+
+
+def test_creating_a_listing_queues_its_job_in_the_same_transaction(client, db, ada,
+                                                                   store, monkeypatch):
+    listing = post(client, ada).json()
+    assert listing["search_state"] == "processing"
+    assert [(j.kind, j.listing_id, j.status) for j in db.query(Job)] \
+        == [("embed_listing", listing["id"], "queued")]
+
+    def fail(db, listing_id):
+        raise RuntimeError("no queue")
+
+    monkeypatch.setattr(jobs, "add_embed_job", fail)
+    with pytest.raises(RuntimeError):
+        post(client, ada)
+    assert db.query(Listing).count() == 1 and len(list(store.iterdir())) == 1
+
+
+def test_only_the_owner_sees_the_search_state(client, db, ada, bob):
+    url = f"/listings/{post(client, ada).json()['id']}"
+    db.query(Job).update({Job.status: "failed", Job.last_error: "secret path"})
+    db.commit()
+    mine = client.get(url, headers=ada)
+    assert mine.json()["search_state"] == "failed" and "secret path" not in mine.text
+    assert client.get(url, headers=bob).json()["search_state"] is None

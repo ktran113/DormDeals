@@ -93,6 +93,7 @@ def upgrade():
         sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("run_after", sa.DateTime(), nullable=False),
         sa.Column("locked_at", sa.DateTime()),
+        sa.Column("claim_token", sa.String(32)),
         sa.Column("last_error", sa.Text()),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.CheckConstraint("status IN ('queued', 'running', 'done', 'failed')",

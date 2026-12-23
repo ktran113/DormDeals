@@ -173,6 +173,7 @@ class Job(Base):
     attempts = Column(Integer, nullable=False, default=0, server_default="0")
     run_after = Column(DateTime, nullable=False, default=datetime.utcnow)
     locked_at = Column(DateTime)
+    claim_token = Column(String(32))  #which claim of the job is the current one
     last_error = Column(Text)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 

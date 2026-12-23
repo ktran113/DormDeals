@@ -20,6 +20,7 @@ from pydantic import (AfterValidator, BaseModel, ConfigDict, Field, StringConstr
                       model_validator)
 from sqlalchemy import tuple_
 
+import jobs
 import photos
 import uploads
 from accounts import Viewer, current_user, optional_user, verified_user
@@ -89,6 +90,8 @@ class ListingOut(BaseModel):
     photos: List[str]
     is_owner: bool
     contact: Optional[Contact] = None
+    #for the owner only: processing, searchable or failed
+    search_state: Optional[str] = None
 
 
 class ListingPage(BaseModel):
@@ -119,12 +122,23 @@ def to_out(db, listings, viewer):
         .filter(ListingImage.listing_id.in_(ids)).order_by(ListingImage.position)
     for listing_id, position in images:
         urls[listing_id].append(f"/listings/{listing_id}/photos/{position}")
+    own = [x.id for x in listings if viewer and viewer.id == x.owner_id]
+    failed = jobs.failed_listings(db, own)
+
+    def state(listing):
+        if listing.id not in own:
+            return None
+        if listing.id in failed:
+            return "failed"
+        return "processing" if listing.embedding is None else "searchable"
+
     return [ListingOut(
         **{name: getattr(listing, name) for name in (
             "id", "title", "description", "price_cents", "condition", "area", "status",
             "hidden", "created_at", "updated_at")},
         photos=urls[listing.id],
-        is_owner=viewer is not None and viewer.id == listing.owner_id,
+        is_owner=listing.id in own,
+        search_state=state(listing),
     ) for listing in listings]
 
 
@@ -153,6 +167,8 @@ def save_listing(store, viewer, fields, pictures):
             db.flush()
             db.add_all(ListingImage(listing_id=listing.id, position=n, key=key)
                        for n, key in enumerate(keys))
+            #same transaction: a listing can never exist without its job
+            jobs.add_embed_job(db, listing.id)
             db.commit()
             listing_id = listing.id
     except Exception:
