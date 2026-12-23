@@ -80,6 +80,39 @@ Student subscriptions only allow some regions. The default is
 az policy assignment list --query "[].parameters.listOfAllowedLocations.value" -o tsv
 ```
 
+## Moving to a managed Postgres
+
+Until `DATABASE_URL` is set, the API serves FAISS and SQLite from the image and
+accounts are lost on restart. These steps have been run against a local
+Postgres only, not against a managed one or on Azure.
+
+1. Create the database on the provider you choose, with Postgres 17. Check the
+   provider's current free limits first. Migrations and the import need a direct
+   or session-mode connection, not a transaction pooler.
+2. From `backend/src/`, create the schema and copy the catalog (not the
+   accounts). `read -s` keeps the password out of your shell history:
+
+```bash
+read -rs DATABASE_URL && export DATABASE_URL   # paste postgresql://..., press Enter
+alembic upgrade head
+python scripts/import_sqlite.py
+```
+
+3. Deploy the new image with `deploy/deploy.sh` as below, then give the app the
+   URL as a secret:
+
+```bash
+az containerapp secret set -n dormdeals -g dormdeals --secrets "db=$DATABASE_URL"
+az containerapp update -n dormdeals -g dormdeals \
+  --set-env-vars "DATABASE_URL=secretref:db"
+unset DATABASE_URL
+```
+
+4. Check `/health` reports 14873, register an account, deploy again and log in
+   with it.
+
+Run `alembic upgrade head` again before deploying any later schema change.
+
 ## Settings
 
 | setting | reason |
