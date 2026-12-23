@@ -167,7 +167,10 @@ def test_an_admin_sees_reports_and_hides(client, ada, bob, account, monkeypatch)
     assert client.post("/admin/listings/999/hide", headers=root).status_code == 404
 
 
-def test_only_a_verified_admin_address_is_an_admin(client, account, ada, monkeypatch):
+def test_only_a_verified_admin_address_is_an_admin(client, db, account, ada, monkeypatch):
+    listing_id = post(client, ada)
+    db.get(Listing, listing_id).hidden = True
+    db.commit()
     monkeypatch.setenv("ADMIN_EMAILS", "root@umd.edu")
     #registered with the admin's address but never proved it
     claimed = account("mallory", verified=False, email="root@umd.edu")
@@ -175,7 +178,11 @@ def test_only_a_verified_admin_address_is_an_admin(client, account, ada, monkeyp
     renamed = account("eve", email="Root@umd.edu")
     for headers, status in [({}, 401), (ada, 403), (claimed, 403), (renamed, 403)]:
         assert client.get("/admin/reports", headers=headers).status_code == status
-        assert client.post("/admin/listings/1/hide", headers=headers).status_code == status
+        for action in ("hide", "unhide"):
+            url = f"/admin/listings/{listing_id}/{action}"
+            assert client.post(url, headers=headers).status_code == status
+    db.expire_all()
+    assert db.get(Listing, listing_id).hidden is True
     monkeypatch.delenv("ADMIN_EMAILS")
     assert client.get("/admin/reports", headers=ada).status_code == 403
 
