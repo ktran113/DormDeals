@@ -1,16 +1,9 @@
 """
-The numbers that answer "is it healthy, and who is using it?".
-
-Request figures are kept in this process, so they start again whenever it does,
-including after the app has scaled to zero. Queue and usage figures are read
-from Postgres and only exist with listings on.
+The job queue and who is using the site, read from Postgres, so only with
+listings on. Request figures are in logs.py.
 """
 
-import math
 import os
-import threading
-import time
-from collections import deque
 from datetime import datetime, timedelta
 
 from sqlalchemy import func
@@ -24,43 +17,6 @@ QUEUE_STUCK = timedelta(minutes=int(os.getenv("QUEUE_STUCK_MINUTES", "60")))
 #failed jobs in 24 hours that count as repeated failure, not one bad listing
 JOB_FAILURE_LIMIT = int(os.getenv("JOB_FAILURE_LIMIT", "3"))
 ACTIVE_FOR = timedelta(days=30)
-KEPT = 1000  #how many recent requests the percentiles are taken over
-
-
-class Requests:
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.reset()
-
-    def reset(self):
-        with self.lock:
-            self.started = time.monotonic()
-            self.total = 0
-            self.errors = 0
-            self.recent = deque(maxlen=KEPT)
-
-    def record(self, status, ms):
-        with self.lock:
-            self.total += 1
-            self.errors += status >= 500
-            self.recent.append(ms)
-
-    def summary(self):
-        with self.lock:
-            times = sorted(self.recent)
-            total, errors = self.total, self.errors
-
-        def percentile(p):
-            #nearest rank: a time that really was measured
-            return round(times[math.ceil(p * len(times)) - 1], 1) if times else None
-
-        return {"requests": total, "errors": errors,
-                "error_rate": round(errors / total, 4) if total else 0.0,
-                "p50_ms": percentile(0.5), "p95_ms": percentile(0.95),
-                "uptime_s": int(time.monotonic() - self.started)}
-
-
-requests = Requests()
 
 
 def queue():

@@ -10,6 +10,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import update
 
+import logs
 import stats
 from accounts import Viewer, umd_address, verified_user
 from database import SessionLocal
@@ -46,7 +47,7 @@ def reports(viewer: Viewer = Depends(admin_user)):
 def status(viewer: Viewer = Depends(admin_user)):
     """Health and use: this process's requests, the job queue and who is using it."""
     queue = stats.queue()
-    return {"requests": stats.requests.summary(), "queue": queue,
+    return {"requests": logs.requests.summary(), "queue": queue,
             "problems": stats.problems(queue), "usage": stats.usage()}
 
 

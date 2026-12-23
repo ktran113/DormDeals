@@ -12,14 +12,13 @@ from fastapi.testclient import TestClient
 
 import logs
 import mailer
-import stats
 
 SRC = Path(__file__).parent.parent / "backend" / "src"
 
 
 @pytest.fixture(autouse=True)
-def fresh_stats():
-    stats.requests.reset()
+def fresh_figures():
+    logs.requests.reset()
 
 
 @pytest.fixture
@@ -82,7 +81,7 @@ def test_an_unhandled_error_logs_where_but_not_what(lines):
     assert error["error"] == ["ValueError"] and any("in broken" in f for f in error["stack"])
     assert ours(lines)[-1]["status"] == 500
     assert "s3cret" not in json.dumps(lines) and "umd.edu" not in json.dumps(lines)
-    assert stats.requests.summary()["errors"] == 1
+    assert logs.requests.summary()["errors"] == 1
 
 
 def test_other_libraries_text_arguments_and_tracebacks_are_dropped(lines):
@@ -116,8 +115,8 @@ def test_a_summary_is_logged_every_so_often(lines):
 
 def test_percentiles_are_times_that_were_measured():
     for ms in range(1, 101):
-        stats.requests.record(500 if ms > 98 else 200, ms)
-    summary = stats.requests.summary()
+        logs.requests.record(500 if ms > 98 else 200, ms)
+    summary = logs.requests.summary()
     assert (summary["p50_ms"], summary["p95_ms"]) == (50, 95)
     assert (summary["requests"], summary["errors"], summary["error_rate"]) == (100, 2, 0.02)
 

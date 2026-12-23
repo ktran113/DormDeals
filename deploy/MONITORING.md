@@ -62,7 +62,8 @@ Not logged: tokens, email addresses, photos, query strings or the text of an
 error. An error is its type and stack frames, in the log and in
 `jobs.last_error`. To see a message, reproduce the fault locally. Uvicorn's
 access log is off, because it records query strings and the unsubscribe token is
-one. Other libraries' messages are logged without their text arguments. Python
+one. Other libraries' messages are logged without their text arguments, though one
+that builds its text before logging it cannot be caught. Python
 warnings and anything a library prints directly are not JSON and are not
 filtered. What Azure's own ingress records has not been checked.
 
@@ -74,7 +75,7 @@ filtered. What Azure's own ingress records has not been checked.
 | queued, running, past_lease | jobs now; `past_lease` were left by a stopped worker |
 | oldest_waiting_s | how long the longest-waiting due job has waited |
 | failed, failed_24h | jobs given up on |
-| emails_sent / emails_delivered | the send function accepted it / a mailer that really delivers did. **Delivered stays 0 until there is a mail provider** |
+| emails_sent / emails_delivered | alert emails (verification emails are not counted): the send function accepted it / a mailer that really delivers did. **Delivered stays 0 until there is a mail provider** |
 | verified_users | accounts with a proven UMD address |
 | active_30d | of those, made a logged-in request in the last 30 days (noted at most once a day) |
 | listings, items_sold | those that still exist; deleted ones drop out |

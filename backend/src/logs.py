@@ -13,14 +13,14 @@ What must never be logged: tokens, email addresses, photos. So:
 import contextvars
 import json
 import logging
+import math
 import sys
 import threading
 import time
 import traceback
 import uuid
+from collections import deque
 from datetime import datetime, timezone
-
-import stats
 
 request_id = contextvars.ContextVar("request_id", default=None)
 
@@ -31,6 +31,46 @@ FIELDS = ("method", "route", "status", "ms", "job_id", "listing_id", "kind", "re
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 
 log = logging.getLogger("api")
+KEPT = 1000  #how many recent requests the percentiles are taken over
+
+
+class Requests:
+    """Figures for this process. They start again whenever it does, including after
+    the app has scaled to zero."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.reset()
+
+    def reset(self):
+        with self.lock:
+            self.started = time.monotonic()
+            self.total = 0
+            self.errors = 0
+            self.recent = deque(maxlen=KEPT)
+
+    def record(self, status, ms):
+        with self.lock:
+            self.total += 1
+            self.errors += status >= 500
+            self.recent.append(ms)
+
+    def summary(self):
+        with self.lock:
+            times = sorted(self.recent)
+            total, errors = self.total, self.errors
+
+        def percentile(p):
+            #nearest rank: a time that really was measured
+            return round(times[math.ceil(p * len(times)) - 1], 1) if times else None
+
+        return {"requests": total, "errors": errors,
+                "error_rate": round(errors / total, 4) if total else 0.0,
+                "p50_ms": percentile(0.5), "p95_ms": percentile(0.95),
+                "uptime_s": int(time.monotonic() - self.started)}
+
+
+requests = Requests()  #this process's own
 
 
 def new_request_id():
@@ -173,7 +213,7 @@ class RequestLog:
                                    "ms": round(ms, 1)})
         #health checks would swamp the latency figures
         if not route.startswith("/health"):
-            stats.requests.record(status, ms)
+            requests.record(status, ms)
         with self.lock:
             due = time.monotonic() - self.last_summary >= self.summary_every
             if due:
@@ -183,4 +223,4 @@ class RequestLog:
 
 
 def log_summary():
-    log.info("request summary", extra=stats.requests.summary())
+    log.info("request summary", extra=requests.summary())

@@ -1,10 +1,15 @@
+import os
+import subprocess
+import sys
 from datetime import datetime, timedelta
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from PIL import Image
 
 import jobs
+import logs
 import mailer
 import photos
 import stats
@@ -20,7 +25,7 @@ pytestmark = postgres_only
 def store(tmp_path, monkeypatch):
     monkeypatch.setenv("PHOTO_DIR", str(tmp_path))
     monkeypatch.setattr(mailer, "send_email", lambda *a, **k: None)
-    stats.requests.reset()
+    logs.requests.reset()
     return photos.get_photo_store()
 
 
@@ -78,7 +83,6 @@ def test_the_request_id_follows_the_listing_to_the_alert(client, db, account, st
     watch(db, bob)
     rid = post(client, seller).headers["x-request-id"]
     with caplog.at_level("INFO"):
-        import logs
         seen = []
         caplog.handler.addFilter(
             lambda r: seen.append((r.getMessage(), logs.request_id.get())) or True)
@@ -215,3 +219,13 @@ def test_status_is_for_admins(client, db, account, monkeypatch):
     assert set(body) == {"requests", "queue", "problems", "usage"}
     assert body["usage"]["verified_users"] == 1 and body["problems"] == []
     assert body["requests"]["requests"] == 2
+
+
+def test_the_status_script_reports_from_the_database(db, listing):
+    add_job(db, listing, run_after=datetime.utcnow() - timedelta(hours=2))
+    out = subprocess.run(
+        [sys.executable, "scripts/status.py", "--url", ""], capture_output=True, text=True,
+        cwd=Path(__file__).parent.parent / "backend" / "src",
+        env={**os.environ, "DATABASE_URL": os.environ["TEST_DATABASE_URL"]})
+    assert out.returncode == 1, out.stderr
+    assert "THE QUEUE IS STUCK" in out.stdout and "verified_users" in out.stdout
