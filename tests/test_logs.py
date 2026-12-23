@@ -98,6 +98,12 @@ def test_other_libraries_text_arguments_and_tracebacks_are_dropped(lines):
         "waited 5 s"]
 
 
+def test_uvicorns_address_is_filled_in(lines):
+    logging.getLogger("uvicorn.error").warning(
+        "Uvicorn running on %s://%s:%d", "http", "0.0.0.0", 8000)
+    assert lines[-1]["message"] == "Uvicorn running on http://0.0.0.0:8000"
+
+
 def test_uvicorn_keeps_no_access_log_and_reports_through_ours():
     access = logging.getLogger("uvicorn.access")
     access.addHandler(logging.StreamHandler())

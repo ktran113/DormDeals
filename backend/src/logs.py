@@ -109,6 +109,9 @@ def _message(record):
         lines = record.msg.splitlines()
         where = [line.strip() for line in lines if line.startswith('  File "')]
         return "\n".join(where + [m[1] for m in map(ERROR_NAME.match, lines) if m])
+    #uvicorn's own bind address, the one line with text worth filling in
+    if record.name == "uvicorn.error" and record.msg.startswith("Uvicorn running on "):
+        return record.getMessage()
     #numbers are safe to fill in; text may be a URL, a query or an address
     if isinstance(record.args, tuple) and all(isinstance(a, (int, float)) for a in record.args):
         return record.getMessage()
