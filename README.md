@@ -8,9 +8,15 @@ backend sleeps when idle, so the first search after a quiet spell is slower:
 12.61 s in one measurement, against under 1 s warm
 ([results/cold_start.md](results/cold_start.md)).
 
-Visual search for dorm essentials. Upload a photo of any item and get visually
-similar products from a catalog of 14,873 searchable items, ranked by SigLIP
-embedding similarity.
+A visual search engine for dorm essentials, for University of Maryland students.
+Upload a photo of an item and get visually similar products from a catalog of
+14,873 searchable Amazon items, ranked by SigLIP embedding similarity. Student
+listings, photo match alerts and a React frontend are built but **not live**.
+
+| | |
+|---|---|
+| Live | photo search, sample photos, accounts (lost on restart) |
+| Built, not live | [listings](#student-listings-not-on-the-live-demo), [match alerts](#match-alerts-not-on-the-live-demo), [React app](#new-frontend-not-live), Postgres and pgvector |
 
 ![DormDeals search results](docs/demo.png)
 
@@ -26,32 +32,36 @@ SigLIP.*
 
 ## How it works
 
-Products are embedded once, offline, into a 768-dimension SigLIP space and
-stored as raw bytes on the product row. A FAISS index is built from those bytes as a
-derived artifact, so the database stays the single source of truth. At query
-time the uploaded photo goes through the exact same encoder, and an
-inner-product search over L2-normalised vectors gives cosine similarity.
+Products are embedded once, offline, into a 768-dimension SigLIP space and stored
+on the product row, so the database is the single source of truth. A query photo
+goes through the same encoder, and an inner-product search over L2-normalised
+vectors gives cosine similarity.
+
+The live site:
 
 ```mermaid
 flowchart LR
-    subgraph offline["Offline pipeline"]
-        A["Amazon Reviews 2023<br/>metadata stream"] --> B["download_products.py<br/>keyword + category filter"]
-        B --> C[("SQLite<br/>products")]
-        C --> D["embedding<br/>SigLIP base/16"]
-        D --> C
-        C --> E["build_index.py"]
-        E --> F[("FAISS IndexFlatIP<br/>14,873 x 768")]
-    end
-    subgraph online["Request path"]
-        G["Browser<br/>photo upload"] -->|"POST /search"| H["FastAPI"]
-        H --> I["SigLIP embed<br/>(threadpool)"]
-        I --> F
-        F -->|"top-k positions"| J["id_map.npy<br/>position to product id"]
-        J --> C
-        C -->|"single IN query"| K["ranked results"]
-        K --> G
-    end
+    B["Browser"] --> V["Vercel<br/>plain HTML and JavaScript"]
+    B -->|"POST /search"| A["FastAPI on Azure Container Apps<br/>SigLIP base/16"]
+    A --> F[("FAISS index<br/>14,873 x 768")]
+    A --> S[("SQLite in the container<br/>products, accounts")]
+    H["GitHub Action, daily"] -->|"GET /health"| A
 ```
+
+Built and tested, not deployed:
+
+```mermaid
+flowchart LR
+    R["React and TypeScript app"] --> A["FastAPI<br/>search, listings, saved searches, auth"]
+    A --> P[("Postgres + pgvector<br/>products, listings, users, jobs")]
+    A --> D["Photo files<br/>local disk"]
+    W["Worker"] -->|"claims jobs: SKIP LOCKED"| P
+    W -->|"embeds photos"| D
+    W -->|"match alerts"| M["Mailer<br/>no provider yet"]
+```
+
+The catalog is built offline from the Amazon Reviews 2023 dataset: download and
+filter, embed, then build the index or import into Postgres.
 
 ## Results
 
@@ -130,19 +140,13 @@ near-duplicates, which confirms it held.
 The CLIP figures come from [results/eval_clip.md](results/eval_clip.md). Its
 same-type results are 8.5x and 16.4x what random draws give.
 
-SigLIP more than doubles recall@5. A jump that size deserves a leakage check,
-since the guard measures self-similarity in CLIP space and a query could in
-principle be a near-copy in SigLIP space without being one in CLIP space. A
-one-off check on 250 queries found SigLIP self-similarity against the indexed
-image peaking at 0.976, under the 0.98 threshold. No script or output for that
-check is in the repo, so treat it as unverified.
+The near-duplicate guard measures similarity in CLIP space, so it does not by
+itself rule out a query being a near-copy to SigLIP. No saved result checks that.
 
 **SigLIP now serves `/search`.** It is not free: SigLIP base/16 reads 196
 patches per image against CLIP ViT-B/32's 49, roughly 4x the per-image compute,
-and its 768-dim vectors make the index 50% larger. End-to-end p50 at one
-request went from 60 ms to 134 ms, and peak throughput from ~27 req/s to ~16.
-(The CLIP-era figures are in git history, in `results/bench_latency.md` at
-commit `b79f322`.) The accuracy is worth it here — this is a search engine, and
+and its 768-dim vectors make the index 50% larger. The extra compute makes each
+search slower. The accuracy is worth it here — this is a search engine, and
 returning the right product twice as often matters more than the added latency —
 but it is a trade, not an upgrade.
 
@@ -159,6 +163,7 @@ ran the encoder inline in an `async def` and issued one database query per
 result. Both builds in the table ran SigLIP, so it isolates the endpoint change.
 The header of [results/bench_latency.md](results/bench_latency.md) still says
 CLIP; that wording is out of date. The figures predate the upload checks added
+and the request logging added
 since, and have not been re-measured. Both builds were benchmarked sequentially on the same machine, 250 requests per
 level, so they never competed for cores.
 
@@ -183,14 +188,12 @@ throughput scale to ~16 req/s and hold, and the p95 gap widens monotonically
 with load: -17%, 41%, 32%, 64%.
 
 **Sweeping concurrency mattered.** An earlier version of the fix looked good at
-one request and was 4.5x *worse* at sixteen — p95 of 7.8s against the
-baseline's. torch defaults to 4 intra-op threads here, so sixteen
+one request and was far *worse* at sixteen. torch defaults to 4 intra-op threads here, so sixteen
 concurrent inferences in a threadpool put up to 64 compute threads on 8 cores
 and the machine thrashed. Pinning inference to one thread per request, so
 parallelism happens across requests rather than inside them, produced the table
 above. A single-request benchmark would have reported a clean win and shipped
-the regression. (The 7.8 s figure is recorded in the message of commit
-`b79f322`; no raw output for that run was saved.)
+the regression.
 
 ## Postgres and pgvector
 
@@ -290,6 +293,15 @@ accounts, listings and saved searches, except "my listings". The live site is st
 JavaScript one in `frontend/`. How to run and test it, and how to switch over:
 [web/README.md](web/README.md).
 
+## Monitoring
+
+JSON logs with a request ID that follows a job into the worker, request and queue
+figures, a daily health and queue check, and `scripts/status.py` for "is it
+healthy, and who is using it?". Restoring a database backup was tested on local
+Postgres ([results/backup_restore.md](results/backup_restore.md)). Details and
+limits: [deploy/MONITORING.md](deploy/MONITORING.md). What the site stores:
+[privacy page](frontend/privacy.html).
+
 ## Running it
 
 Python 3.11 to 3.13 (the pinned `faiss-cpu` has no build for 3.14).
@@ -346,6 +358,20 @@ and builds the Docker image. It also type-checks and tests `web/`, checks that i
 API types are current and runs one browser test against the real API with a fake
 encoder.
 
+## Trade-offs
+
+| choice | gained | paid |
+|---|---|---|
+| SigLIP over CLIP | recall@5 0.690 against 0.327 | more compute and a larger index |
+| one inference thread per request | p95 1231 ms against 3462 ms at 16 concurrent | slower at 1: 145 ms against 124 ms |
+| one Postgres for data, vectors and jobs | new items searchable at once, fewer parts | pgvector slower than FAISS: p95 1257 ms against 1218 ms at 16 |
+| alert threshold 0.825 | 0.000085 of non-matching pairs alert | recall 0.346: most matches are missed |
+| scale to zero | costs nothing while idle | a cold start: 12.61 s in one measurement |
+| no log store | no bill | past requests cannot be looked up |
+
+Latency: [results/bench_latency.md](results/bench_latency.md). The rest are
+linked above.
+
 ## Stack
 
 FastAPI, SQLAlchemy over SQLite or Postgres (pgvector, Alembic), PyTorch + HuggingFace Transformers for SigLIP
@@ -382,3 +408,7 @@ scales to zero when idle. See [deploy/AZURE.md](deploy/AZURE.md).
   hand.
 - **Alerts are built but not live.** No email is delivered, and there is no
   integration with outside marketplaces.
+- **No delete button on the live site**, and no project contact address yet.
+- **Monitoring is light.** An outage can go more than a day unnoticed, request
+  figures reset when the app sleeps, and live logs are not kept.
+- **No real users yet.** Nothing here has been tried with students.
