@@ -86,3 +86,25 @@ def test_a_new_product_is_searchable_without_a_rebuild(client, db):
     db.commit()
     assert [r["id"] for r in search(client, k=2).json()] == [40, 30]
     assert client.get("/health").json()["indexed"] == 4
+
+
+pgvector_only = pytest.mark.parametrize(
+    "backend", [pytest.param("pgvector", marks=postgres_only)], indirect=True)
+
+
+@pgvector_only
+def test_products_without_a_vector_are_not_searched_or_counted(client, db):
+    db.add(Product(id=40, asin="asin40", title="no vector"))
+    db.commit()
+    assert [r["id"] for r in search(client, k=10).json()] == [30, 10, 20]
+    assert client.get("/health").json()["indexed"] == 3
+
+
+@pgvector_only
+def test_equal_scores_are_ordered_by_id(client, db):
+    #identical vectors, stored from the highest id down
+    for pid in range(60, 40, -1):
+        db.add(Product(id=pid, asin=f"asin{pid}", title=f"item {pid}",
+                       embedding_siglip=pad([1.0, 0]).tobytes()))
+        db.commit()
+    assert [r["id"] for r in search(client, k=3).json()] == [41, 42, 43]

@@ -3,8 +3,10 @@ import sqlite3
 
 import numpy as np
 import pytest
+from sqlalchemy import text
 
 from conftest import pad, postgres_only
+from database import engine
 from models import Product, User
 from scripts import import_sqlite
 
@@ -61,3 +63,21 @@ def test_wrong_dimension_imports_nothing(db, tmp_path):
     with pytest.raises(SystemExit, match="512 dimensions"):
         import_sqlite.import_products(source)
     assert db.query(Product).count() == 0
+
+
+def test_a_count_mismatch_imports_nothing(db, tmp_path):
+    source = make_source(tmp_path / "old.db")
+    #a database that silently loses one row
+    with engine.begin() as conn:
+        conn.execute(text("CREATE FUNCTION skip_row() RETURNS trigger LANGUAGE plpgsql "
+                          "AS 'BEGIN RETURN NULL; END'"))
+        conn.execute(text("CREATE TRIGGER skip_row BEFORE INSERT ON products FOR EACH ROW "
+                          "WHEN (NEW.id = 9) EXECUTE FUNCTION skip_row()"))
+    try:
+        with pytest.raises(SystemExit, match="counts do not match"):
+            import_sqlite.import_products(source)
+        assert db.query(Product).count() == 0
+    finally:
+        db.rollback()
+        with engine.begin() as conn:
+            conn.execute(text("DROP FUNCTION skip_row() CASCADE"))
