@@ -576,3 +576,17 @@ def test_the_upload_is_not_read_until_the_caller_may_save(client, account, monke
     headers = account(who, verified=False)[1] if who else {}
     monkeypatch.setattr(Request, "form", read)
     assert save(client, headers).status_code == status
+
+
+def import_worker(**env):
+    #an empty value, not a missing one, so that a .env file cannot fill it in
+    return subprocess.run(
+        [sys.executable, "-c", "import worker; worker.alerts.check_settings()"], cwd=SRC,
+        capture_output=True, text=True, env={**os.environ, "JWT_SECRET_KEY": "", **env})
+
+
+def test_the_worker_needs_the_secret_only_with_alerts_on():
+    off = import_worker(ALERTS_ENABLED="0")
+    assert off.returncode == 0, off.stderr
+    on = import_worker(ALERTS_ENABLED="1")
+    assert on.returncode != 0 and "needs JWT_SECRET_KEY" in on.stderr

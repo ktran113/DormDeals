@@ -20,7 +20,9 @@ search from the search page with one verified account, and post a similar item
 with another. The worker prints the email instead of sending it.
 
 The API and the worker refuse to start with `ALERTS_ENABLED=1` unless listings
-are on and both URLs are set. Migrate first: `alembic upgrade head`. A worker
+are on, both URLs are set and `JWT_SECRET_KEY` is set. **The API and the worker
+need the same secret**: the worker signs unsubscribe links and the API checks
+them. A worker with alerts off needs no secret. Migrate first: `alembic upgrade head`. A worker
 without `ALERTS_ENABLED` matches nothing, and drops any email already queued.
 
 | setting | default | meaning |

@@ -15,7 +15,6 @@ from sqlalchemy import Float, func, or_
 from sqlalchemy.dialects.postgresql import insert
 
 import mailer
-from auth import SECRET_KEY
 from database import IS_POSTGRES, SessionLocal
 from models import AlertDelivery, Listing, SavedSearch, User, UserVerification
 
@@ -40,6 +39,9 @@ def check_settings():
                            "DATABASE_URL.")
     if not API_URL or not SITE_URL:
         raise RuntimeError("ALERTS_ENABLED=1 needs PUBLIC_API_URL and PUBLIC_SITE_URL.")
+    if not os.getenv("JWT_SECRET_KEY"):
+        raise RuntimeError("ALERTS_ENABLED=1 needs JWT_SECRET_KEY, the same one for the "
+                           "API and the worker.")
 
 
 def live():
@@ -50,7 +52,9 @@ def live():
 def _signature(user_id):
     #a key of its own, so that a signature is never also a login token. Changing
     #JWT_SECRET_KEY breaks the links in emails already sent
-    key = hmac.digest(SECRET_KEY.encode(), b"dormdeals unsubscribe", hashlib.sha256)
+    #read here, so a worker without alerts needs no secret
+    key = hmac.digest(os.environ["JWT_SECRET_KEY"].encode(), b"dormdeals unsubscribe",
+                      hashlib.sha256)
     return hmac.new(key, str(user_id).encode(), hashlib.sha256).hexdigest()
 
 

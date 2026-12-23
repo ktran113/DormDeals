@@ -1,7 +1,8 @@
 """
 Embeds new listings, so that they appear in search, and sends match alerts.
 
-Run from backend/src/, with the same DATABASE_URL, PHOTO_DIR and alert settings as the API:
+Run from backend/src/, with the same DATABASE_URL, PHOTO_DIR and alert settings as the API.
+With alerts on it also needs the API's JWT_SECRET_KEY, to sign unsubscribe links:
 
     python worker.py            #keeps polling, for an always-on worker
     python worker.py --drain    #empties the queue and exits, for a scheduled job
