@@ -1,6 +1,9 @@
 import { Link } from "react-router";
+import { useHealth } from "../api/health";
 
 export function Home() {
+  // only once the server says that alert emails are really delivered
+  const alertsLive = useHealth().data?.alerts_live === true;
   return (
     <>
       <section className="hero">
@@ -14,6 +17,11 @@ export function Home() {
           Upload a photo of a dorm item and see the most visually similar products in a catalog of
           14,873 Amazon listings.
         </p>
+        {alertsLive && (
+          <p className="hero-sub">
+            Save a photo search and get an email when a UMD student posts a matching item.
+          </p>
+        )}
         <Link to="/search" className="btn btn-primary btn-lg">
           Try a search
         </Link>
