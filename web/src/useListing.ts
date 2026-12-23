@@ -1,6 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
-import { api, unwrap } from "./api/client";
+import { api, unwrap, type Schemas } from "./api/client";
+
+/** Sold and hidden listings are never in visual search, so say nothing about it. */
+export const inSearch = (listing: Schemas["ListingOut"]) =>
+  listing.status === "active" && !listing.hidden;
 
 /** The listing named in the address, or id null if that is not a listing number. */
 export function useListing() {
@@ -12,7 +16,8 @@ export function useListing() {
       unwrap(api.GET("/listings/{listing_id}", { params: { path: { listing_id: id! } } })),
     enabled: id !== null,
     // ask again every few seconds while the worker has not embedded the photo
-    refetchInterval: (q) => (q.state.data?.search_state === "processing" ? 2000 : false),
+    refetchInterval: ({ state: { data } }) =>
+      data && inSearch(data) && data.search_state === "processing" ? 2000 : false,
   });
   return { id, query };
 }

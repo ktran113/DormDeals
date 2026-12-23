@@ -9,7 +9,7 @@ import { ListingPhoto } from "../components/Photo";
 import { ErrorMessage, Loading, Notice } from "../components/States";
 import { AREAS, CONDITIONS, label } from "../labels";
 import { formatPrice } from "../money";
-import { useListing } from "../useListing";
+import { inSearch, useListing } from "../useListing";
 import { NotFound } from "./NotFound";
 
 export function ListingDetail() {
@@ -43,22 +43,7 @@ function Listing({ listing }: { listing: Schemas["ListingOut"] }) {
           An admin hid this listing after a report. Only you can see it.
         </p>
       )}
-      {listing.search_state === "processing" && (
-        <p className="state" role="status">
-          Processing the photo. The listing will appear in visual search soon.
-        </p>
-      )}
-      {listing.search_state === "searchable" && (
-        <p className="state" role="status">
-          Ready for visual search.
-        </p>
-      )}
-      {listing.search_state === "failed" && (
-        <p className="alert alert-error" role="alert">
-          The photo could not be processed, so visual search will not find this listing. Delete it
-          and post it again.
-        </p>
-      )}
+      {inSearch(listing) && <SearchState state={listing.search_state} />}
       <div className="photos">
         {listing.photos.map((path, n) => (
           <ListingPhoto
@@ -77,6 +62,33 @@ function Listing({ listing }: { listing: Schemas["ListingOut"] }) {
       {listing.is_owner ? <OwnerActions listing={listing} /> : <Buyer listing={listing} />}
     </article>
   );
+}
+
+/** Where the worker has got to with the photo. Only the owner is told. */
+function SearchState({ state }: { state: Schemas["ListingOut"]["search_state"] }) {
+  if (state === "processing") {
+    return (
+      <p className="state" role="status">
+        Processing the photo. The listing will appear in visual search soon.
+      </p>
+    );
+  }
+  if (state === "searchable") {
+    return (
+      <p className="state" role="status">
+        Ready for visual search.
+      </p>
+    );
+  }
+  if (state === "failed") {
+    return (
+      <p className="alert alert-error" role="alert">
+        The photo could not be processed, so visual search will not find this listing. Delete it
+        and post it again.
+      </p>
+    );
+  }
+  return null;
 }
 
 function OwnerActions({ listing }: { listing: Schemas["ListingOut"] }) {

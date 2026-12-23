@@ -71,7 +71,6 @@ export function ListingForm(props: Props) {
         submit(new FormData(event.currentTarget));
       }}
     >
-      <ErrorMessage error={problem ?? props.error} />
       <div className="field">
         <label htmlFor="title">Title</label>
         <input id="title" name="title" maxLength={MAX_TITLE} defaultValue={initial?.title} required />
@@ -127,6 +126,8 @@ export function ListingForm(props: Props) {
           </ul>
         </>
       )}
+      {/* by the button, where someone who just pressed it is looking */}
+      <ErrorMessage error={problem ?? props.error} />
       <button type="submit" className="btn btn-primary" disabled={props.submitting}>
         {props.submitting ? "Saving..." : props.submitLabel}
       </button>

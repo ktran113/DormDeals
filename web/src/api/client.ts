@@ -69,12 +69,3 @@ export async function unwrap<T>(
   }
   return result.data as T;
 }
-
-/** Options for sending FormData through openapi-fetch, which defaults to JSON. */
-export function multipart(form: FormData) {
-  return {
-    // the generated types describe files as strings
-    body: form as never,
-    bodySerializer: (body: unknown) => body as FormData,
-  };
-}

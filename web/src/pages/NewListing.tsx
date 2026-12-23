@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { api, multipart, unwrap } from "../api/client";
+import { api, unwrap } from "../api/client";
 import { ListingForm, type ListingValues } from "../components/ListingForm";
 
 export function NewListing() {
@@ -11,7 +11,13 @@ export function NewListing() {
       const form = new FormData();
       for (const [name, value] of Object.entries(values)) form.append(name, String(value));
       for (const photo of photos) form.append("photos", photo);
-      return unwrap(api.POST("/listings", multipart(form)));
+      return unwrap(
+        api.POST("/listings", {
+          // the types describe files as strings; the form is what gets sent
+          body: { ...values, photos: photos.map((photo) => photo.name) },
+          bodySerializer: () => form,
+        }),
+      );
     },
     onSuccess: (listing) => {
       queryClient.setQueryData(["listing", listing.id], listing);

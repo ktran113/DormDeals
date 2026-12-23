@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, unwrap } from "./client";
+import { api, ApiError, unwrap } from "./client";
 
 export function useHealth() {
   return useQuery({
     queryKey: ["health"],
     queryFn: () => unwrap(api.GET("/health")),
     staleTime: 5 * 60_000,
-    // the server may be waking from sleep
-    retry: 4,
+    // the server may be waking from sleep, but asking again will not change a 4xx
+    retry: (count, error) =>
+      count < 4 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
   });
 }
 

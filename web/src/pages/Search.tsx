@@ -2,7 +2,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
-import { api, ApiError, multipart, unwrap, type Schemas } from "../api/client";
+import { api, ApiError, unwrap, type Schemas } from "../api/client";
 import { MAX_PHOTO_BYTES, PHOTO_TYPES } from "../api/config";
 import { useListingsStatus } from "../api/health";
 import { ListingPhoto } from "../components/Photo";
@@ -22,7 +22,12 @@ async function search(photo: File): Promise<Schemas["GroupedResults"]> {
   const form = new FormData();
   form.append("file", photo);
   const results = await unwrap(
-    api.POST("/search", { params: { query: { grouped: true } }, ...multipart(form) }),
+    api.POST("/search", {
+      params: { query: { grouped: true } },
+      // the types describe a file as a string; the form is what gets sent
+      body: { file: photo.name },
+      bodySerializer: () => form,
+    }),
   );
   // a server from before listings ignores `grouped` and sends a bare list
   return Array.isArray(results) ? { listings: [], catalog: results } : results;
@@ -159,9 +164,9 @@ function Results({ results }: { results: Schemas["GroupedResults"] }) {
   const listingsOn = useListingsStatus() === "on";
   return (
     <>
-      {listingsOn && (
-        <>
-          <h2>For sale by students</h2>
+      {(listingsOn || results.listings.length > 0) && (
+        <section aria-labelledby="for-sale">
+          <h2 id="for-sale">For sale by students</h2>
           {results.listings.length === 0 ? (
             <p className="state">No similar student listings.</p>
           ) : (
@@ -183,35 +188,37 @@ function Results({ results }: { results: Schemas["GroupedResults"] }) {
               ))}
             </ul>
           )}
-        </>
+        </section>
       )}
-      <h2>Similar products in the catalog</h2>
-      <p className="hint">From an Amazon reference catalog, not items for sale nearby.</p>
-      {results.catalog.length === 0 ? (
-        <p className="state">No similar items found. Try a different photo.</p>
-      ) : (
-        <ul className="results-grid">
-          {results.catalog.map((item) => (
-            <li key={item.id} className="result-card card">
-              {item.image_url && (
-                <img
-                  src={item.image_url}
-                  alt={item.title}
-                  onError={(event) => (event.currentTarget.style.visibility = "hidden")}
-                />
-              )}
-              <div className="result-info">
-                <h3>{item.title}</h3>
-                <div className="result-price">
-                  {item.price ? `$${item.price.toFixed(2)}` : "Price unlisted"}
+      <section aria-labelledby="catalog">
+        <h2 id="catalog">Similar products in the catalog</h2>
+        <p className="hint">From an Amazon reference catalog, not items for sale nearby.</p>
+        {results.catalog.length === 0 ? (
+          <p className="state">No similar items found. Try a different photo.</p>
+        ) : (
+          <ul className="results-grid">
+            {results.catalog.map((item) => (
+              <li key={item.id} className="result-card card">
+                {item.image_url && (
+                  <img
+                    src={item.image_url}
+                    alt={item.title}
+                    onError={(event) => (event.currentTarget.style.visibility = "hidden")}
+                  />
+                )}
+                <div className="result-info">
+                  <h3>{item.title}</h3>
+                  <div className="result-price">
+                    {item.price ? `$${item.price.toFixed(2)}` : "Price unlisted"}
+                  </div>
+                  <div className="result-source">{item.category?.replace(/_/g, " ")}</div>
+                  <span className="matched-pill">{percent(item.score)} match</span>
                 </div>
-                <div className="result-source">{item.category?.replace(/_/g, " ")}</div>
-                <span className="matched-pill">{percent(item.score)} match</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </>
   );
 }

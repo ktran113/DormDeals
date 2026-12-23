@@ -2,14 +2,15 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, unwrap } from "../api/client";
-import { useListingsStatus } from "../api/health";
+import { useHealth, useListingsStatus } from "../api/health";
 import { useSession } from "../auth/session";
 import { useAccount } from "../auth/useAccount";
-import { ErrorMessage, Notice } from "../components/States";
+import { ErrorMessage, Loading, Notice } from "../components/States";
 
 export function Account() {
   const { session } = useSession();
   const listings = useListingsStatus();
+  const health = useHealth();
   const account = useAccount();
   const navigate = useNavigate();
   const [typed, setTyped] = useState("");
@@ -26,6 +27,12 @@ export function Account() {
       <h1>Account</h1>
       <p>{session.name}</p>
       <p className="hint">{session.email}</p>
+      {listings === "unknown" &&
+        (health.isError ? (
+          <ErrorMessage error={health.error} retry={() => void health.refetch()} />
+        ) : (
+          <Loading what="Connecting to the server..." />
+        ))}
       {listings === "on" && (
         <>
           <ErrorMessage error={account.error} retry={() => void account.refetch()} />
