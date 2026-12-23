@@ -27,6 +27,8 @@ if not url.startswith("postgresql") or not url.split("?")[0].endswith("_test"):
 photo_dir = tempfile.TemporaryDirectory()
 #set before the app is imported, over anything in the shell or .env
 os.environ.update(DATABASE_URL=url, PHOTO_DIR=photo_dir.name, LISTINGS_ENABLED="1",
+                  ALERTS_ENABLED="1", PUBLIC_API_URL=f"http://localhost:{PORT}",
+                  PUBLIC_SITE_URL=FRONTEND_ORIGIN,
                   JWT_SECRET_KEY="e2e-only-not-a-secret",
                   ALLOWED_ORIGINS=FRONTEND_ORIGIN, HF_HUB_OFFLINE="1")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend" / "src"))

@@ -15,6 +15,10 @@ os.environ["JWT_SECRET_KEY"] = "test-only-secret-not-used-anywhere-else"
 os.environ["HF_HUB_OFFLINE"] = "1"
 #listings need Postgres; set both ways so a .env cannot change what is tested
 os.environ["LISTINGS_ENABLED"] = "1" if _test_url else "0"
+os.environ["ALERTS_ENABLED"] = "1" if _test_url else "0"
+os.environ["PUBLIC_API_URL"] = "https://api.example.test"
+os.environ["PUBLIC_SITE_URL"] = "https://site.example.test"
+os.environ["ALERT_DAILY_LIMIT"] = "5"
 
 _photo_dir = tempfile.TemporaryDirectory()
 os.environ["PHOTO_DIR"] = _photo_dir.name

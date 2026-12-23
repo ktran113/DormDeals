@@ -16,11 +16,13 @@ from sqlalchemy.orm import defer
 
 import accounts
 import admin
+import alerts
 import listings
+import saved_searches
 from auth import hash_password, verify_password, create_access_token
 from database import IS_POSTGRES, SessionLocal, init_db
 from models import User, Product
-from embeddings_siglip import gen_embeddings, load_model
+from embeddings_siglip import get_encoder, load_model
 from fields import SafeStr, validation_error
 from search import FaissSearcher, PgvectorSearcher
 import ratelimit
@@ -34,6 +36,8 @@ FRONTEND_DIR = Path(__file__).parent.parent.parent / "frontend"
 LISTINGS_ENABLED = os.getenv("LISTINGS_ENABLED") == "1"
 if LISTINGS_ENABLED and not IS_POSTGRES:
     raise RuntimeError("LISTINGS_ENABLED=1 needs a Postgres DATABASE_URL.")
+#match alerts for saved searches. Off unless asked for, and they need listings
+alerts.check_settings()
 
 searcher = None
 
@@ -60,9 +64,6 @@ async def lifespan(app):
     yield
 
 #the encoder and searcher are dependencies so tests can swap in fakes
-def get_encoder():
-    return gen_embeddings
-
 def get_searcher():
     return searcher
 
@@ -114,6 +115,8 @@ class Health(BaseModel):
     status: str
     indexed: int
     listings: bool  #whether the student listing routes exist
+    alerts: bool  #whether the saved search routes exist
+    alerts_live: bool  #and alert emails are really delivered
 
 class ProductResult(BaseModel):
     id: int
@@ -127,7 +130,8 @@ class ProductResult(BaseModel):
 @app.get("/health", response_model=Health)
 def health(searcher = Depends(get_searcher)):
     return {"status": "ok", "indexed": searcher.count() if searcher else 0,
-            "listings": LISTINGS_ENABLED}
+            "listings": LISTINGS_ENABLED, "alerts": alerts.ENABLED,
+            "alerts_live": alerts.live()}
 
 @app.post("/register", response_model=AuthResponse)
 def register(request: RegisterRequest):
@@ -271,6 +275,10 @@ if LISTINGS_ENABLED:
     app.include_router(listings.router)
     app.include_router(listings.upload_router)
     app.include_router(admin.router)
+
+if alerts.ENABLED:
+    app.include_router(saved_searches.router)
+    app.include_router(saved_searches.upload_router)
 
 
 #serve the frontend from the same origin as the API — dashboard.js uses a

@@ -47,9 +47,12 @@ class LoginFirst(APIRoute):
 
         async def check_first(request: Request):
             credentials = await HTTPBearer()(request)
-            await run_in_threadpool(may_post, credentials)
+            await run_in_threadpool(self.may, credentials)
             return await handler(request)
         return check_first
+
+    def may(self, credentials):
+        may_post(credentials)
 
 
 def may_post(credentials):

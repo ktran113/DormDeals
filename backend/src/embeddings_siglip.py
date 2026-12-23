@@ -43,3 +43,8 @@ def gen_embeddings(img):
     #squeeze matches embeddings.gen_embeddings: (768,) for one image,
     #(N, 768) for a batch. float32 because FAISS requires it.
     return normalized.squeeze().numpy().astype(np.float32)
+
+
+def get_encoder():
+    """The encoder as a FastAPI dependency, so tests can swap in a fake."""
+    return gen_embeddings

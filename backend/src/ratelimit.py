@@ -24,6 +24,7 @@ EMAILS_PER_ACCOUNT = _limit("EMAIL_ACCOUNT_LIMIT", 3, 60 * 60)
 EMAILS_PER_ADDRESS = _limit("EMAIL_ADDRESS_LIMIT", 10, 60 * 60)  #see accounts.py
 EMAILS_PER_CLIENT = _limit("EMAIL_CLIENT_LIMIT", 30, 60 * 60)
 POSTS = _limit("POST_LIMIT", 20, 60 * 60)  #per account, attempts included
+SAVES = _limit("SAVE_SEARCH_LIMIT", 20, 60 * 60)  #per account, attempts included
 SEARCHES = _limit("SEARCH_LIMIT", 300, 60)  #per client address
 
 MAX_KEYS = 10_000
