@@ -86,8 +86,8 @@ Until `DATABASE_URL` is set, the API serves FAISS and SQLite from the image and
 accounts are lost on restart. These steps have been run against a local
 Postgres only, not against a managed one or on Azure.
 
-1. Create the database on the provider you choose, with Postgres 17. Check the
-   provider's current free limits first. Migrations and the import need a direct
+1. Choose a provider ([DATABASE.md](DATABASE.md)) and create the database with
+   Postgres 17. Check the provider's current free limits first. Migrations and the import need a direct
    or session-mode connection, not a transaction pooler.
 2. From `backend/src/`, create the schema and copy the catalog (not the
    accounts). `read -s` keeps the password out of your shell history:
