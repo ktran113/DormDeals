@@ -10,7 +10,8 @@ cd backend/src
 python scripts/status.py --url https://the-api     # exits 1 if something is wrong
 ```
 
-With no `DATABASE_URL` it only checks `/health`. With the Postgres URL (read it
+With no `DATABASE_URL` it only checks `/health`, and with neither that nor a
+URL it exits 2. With the Postgres URL (read it
 with `read -rs DATABASE_URL && export DATABASE_URL`, as in [AZURE.md](AZURE.md))
 it also prints the queue and usage counts. Set `TEST_ACCOUNT_EMAILS` to the same
 value as on the server, or test accounts are counted.

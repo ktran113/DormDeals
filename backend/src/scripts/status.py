@@ -5,7 +5,8 @@ Is it healthy, and who is using it?
 
 Checks /health at --url (or BACKEND_URL). With a Postgres DATABASE_URL it also
 reads the job queue and usage counts straight from the database, so set
-TEST_ACCOUNT_EMAILS here as on the server. Exits 1 if something is wrong.
+TEST_ACCOUNT_EMAILS here as on the server. Exits 1 if something is wrong, and 2
+if there was nothing it could check.
 """
 
 import argparse
@@ -49,6 +50,9 @@ def main():
     if not IS_POSTGRES:
         #not connected to: that would be the file in backend/data/
         print("Database: not Postgres, so there are no queue or usage counts")
+        if not args.url:
+            print("Nothing was checked.")
+            return 2
         return 0 if ok else 1
 
     import stats  #noqa: E402
