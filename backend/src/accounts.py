@@ -109,8 +109,22 @@ class VerificationStatus(BaseModel):
     verified: bool
 
 
+class Account(BaseModel):
+    name: str
+    email: str
+    verified: bool
+
+
 class ConfirmRequest(BaseModel):
     token: SafeStr
+
+
+@router.get("/account", response_model=Account)
+def account(viewer: Viewer = Depends(current_user)):
+    """Who is logged in. The frontend uses it to notice an expired login."""
+    with SessionLocal() as db:
+        name = db.query(User.name).filter(User.id == viewer.id).scalar()
+    return Account(name=name, email=viewer.email, verified=viewer.verified)
 
 
 @router.post("/verify/request", response_model=VerificationStatus)

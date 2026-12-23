@@ -159,3 +159,21 @@ def test_a_deleted_account_cannot_use_its_token(client, db, outbox):
     db.query(User).delete()
     db.commit()
     assert send(client, auth).status_code == 401
+
+
+def test_account_says_who_is_logged_in(client, db, outbox):
+    auth = register(client)
+    assert client.get("/account", headers=auth).json() == {
+        "name": "Ada", "email": "ada@umd.edu", "verified": False}
+    send(client, auth)
+    confirm(client, auth, code_in(outbox[0]))
+    assert client.get("/account", headers=auth).json()["verified"] is True
+
+
+def test_account_needs_a_live_login(client, db):
+    assert client.get("/account").status_code in (401, 403)
+    bad = {"Authorization": "Bearer not-a-token"}
+    assert client.get("/account", headers=bad).status_code == 401
+    auth = register(client)
+    assert client.delete("/account", headers=auth).status_code == 204
+    assert client.get("/account", headers=auth).status_code == 401
