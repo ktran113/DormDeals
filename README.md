@@ -202,8 +202,11 @@ FAISS and SQLite; no managed database has been set up yet.
 Both were compared on the same machine, the same 14,873 vectors and the 2,367
 saved evaluation queries
 ([results/pgvector_vs_faiss.md](results/pgvector_vs_faiss.md)). The top 10 were
-identical for 2,331 queries, and the other 36 differed only in the order of
-equal scores. Postgres ran in Docker's VM on a laptop.
+identical for 2,331 queries. The other 36 differed only among equally scored
+items: in 18 a different one of them made the top 10, and in 18 only their order
+changed. Postgres ran in Docker's VM (4 CPUs, 3.8 GB) on an 8 GB laptop. Each
+figure comes from a single run, and the network time to a managed database has
+not been measured.
 
 | | FAISS | pgvector |
 |---|---|---|
@@ -233,8 +236,13 @@ uvicorn main:app --reload
 ```
 
 The import copies products and SigLIP vectors, not user accounts, and only reads
-the SQLite file. The data pipeline below still writes to SQLite, so unset
-`DATABASE_URL` to run it, then import again.
+the SQLite file. Choosing a hosted database:
+[deploy/DATABASE.md](deploy/DATABASE.md).
+
+The data pipeline below writes to SQLite. The app and the scripts also read
+`DATABASE_URL` from `.env`, so before running the pipeline, make sure it is set
+neither in your shell (`unset DATABASE_URL`) nor in `.env` (remove or comment out
+the line). Afterwards, set it again and rerun the import.
 
 ## Running it
 

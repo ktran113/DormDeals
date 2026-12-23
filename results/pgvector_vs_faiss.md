@@ -2,7 +2,7 @@
 
 Measured 2026-12-23 by `backend/src/scripts/parity.py`; raw numbers in `pgvector_vs_faiss.json`.
 
-Apple M1, macOS 13.3. PostgreSQL 17.8 with pgvector 0.8.1, running in Docker's Linux VM on the same machine, while FAISS and the API run directly on macOS. The pgvector figures therefore include the cost of crossing into the VM.
+Apple M1, macOS 13.3. PostgreSQL 17.8 with pgvector 0.8.1, running in Docker's Linux VM on the same machine, while FAISS and the API run directly on macOS. The pgvector figures therefore include the cost of crossing into the VM. The VM has 4 CPUs and 3.8 GB of memory.
 
 Both search the same 14,873 SigLIP vectors exactly (no HNSW or other index), with the same 2,367 saved query embeddings. The vector column is stored inline (STORAGE PLAIN).
 
@@ -66,4 +66,4 @@ pgvector is slower than FAISS. Most of `/search` is the model, so the gap is muc
 
 Recall can differ in the third decimal although no score differs: products with identical images tie, and the two backends order them differently.
 
-These are single runs on a laptop with other programs open, so small differences between rows may be noise.
+Each figure is from a single run on a laptop with other programs open, so small differences between rows may be noise. Postgres was on the same machine: the network time to a managed database is not measured.

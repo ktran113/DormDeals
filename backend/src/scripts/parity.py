@@ -128,7 +128,9 @@ def report(out, toast=None):
         "`pgvector_vs_faiss.json`.", "",
         f"{out['machine']}. {out['postgres']}, running in Docker's Linux VM on the same "
         "machine, while FAISS and the API run directly on macOS. The pgvector figures "
-        "therefore include the cost of crossing into the VM.", "",
+        "therefore include the cost of crossing into the VM. The VM has "
+        #the fallback is the recorded run, made before the size was saved
+        f"{out.get('vm', '4 CPUs and 3.8 GB of memory')}.", "",
         f"Both search the same {out['vectors']:,} SigLIP vectors exactly (no HNSW or "
         f"other index), with the same {f['n']:,} saved query embeddings. The vector column "
         f"is stored {out['storage']}.", "",
@@ -180,8 +182,9 @@ def report(out, toast=None):
         "still linear, so it grows with the catalog.", "",
         "Recall can differ in the third decimal although no score differs: products with "
         "identical images tie, and the two backends order them differently.", "",
-        "These are single runs on a laptop with other programs open, so small "
-        "differences between rows may be noise.",
+        "Each figure is from a single run on a laptop with other programs open, so "
+        "small differences between rows may be noise. Postgres was on the same machine: "
+        "the network time to a managed database is not measured.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -237,12 +240,15 @@ def main():
         return {"p50": cuts[49], "p95": cuts[94]}
 
     server = server_latency(url, args.concurrency, args.requests)
+    cpus, memory = subprocess.run(["docker", "info", "--format", "{{.NCPU}} {{.MemTotal}}"],
+                                  capture_output=True, text=True, check=True).stdout.split()
     chip = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"],
                           capture_output=True, text=True).stdout.strip()
     out = {
         "date": date.today().isoformat(),
         "machine": f"{chip or platform.machine()}, macOS {platform.mac_ver()[0]}",
         "postgres": postgres,
+        "vm": f"{cpus} CPUs and {int(memory) / 2**30:.1f} GB of memory",
         "storage": "inline (STORAGE PLAIN)" if inline else "with Postgres's default (TOAST)",
         "vectors": searcher.count(),
         "requests": args.requests,
