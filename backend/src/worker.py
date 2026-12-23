@@ -14,6 +14,7 @@ import time
 
 import alerts
 import jobs
+import logs
 import photos
 from database import IS_POSTGRES
 from embeddings_siglip import gen_embeddings, load_model
@@ -45,7 +46,7 @@ def main():
     if not IS_POSTGRES:
         raise SystemExit("The worker needs a Postgres DATABASE_URL.")
     alerts.check_settings()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    logs.setup()
     #a polling worker loads now; a drain run loads only if there is a job, so
     #that a scheduled run with an empty queue stays short
     if not args.drain:

@@ -192,4 +192,5 @@ def send(delivery_id):
     except mailer.PermanentEmailError:
         _set_status(delivery_id, "failed")
         raise
-    _set_status(delivery_id, "sent", sent_at=datetime.utcnow())
+    _set_status(delivery_id, "sent", sent_at=datetime.utcnow(),
+                delivered=mailer.DELIVERS)

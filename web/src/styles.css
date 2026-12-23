@@ -208,3 +208,10 @@ a { text-decoration: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .form-card h2 { margin: 20px 0 6px; font-size: 1.05rem; }
 .form-card p { margin-bottom: 10px; }
+
+.site-footer { max-width: 1100px; margin: 0 auto; padding: 0 20px 24px; font-size: 0.82rem; }
+.site-footer a, .privacy a { color: var(--orange); font-weight: 700; }
+.privacy { max-width: 720px; }
+.privacy h2 { margin-top: 20px; font-size: 1.1rem; }
+.privacy p, .privacy li { margin-bottom: 8px; color: var(--ink-2); }
+.privacy ul { padding-left: 20px; }

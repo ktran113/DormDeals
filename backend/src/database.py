@@ -30,7 +30,8 @@ else:
     #need check_same_thread=False to work with FastAPI
     options = {"connect_args": {"check_same_thread": False}}
 
-engine = create_engine(DATABASE_URL, **options)
+#errors are logged, and must not carry the values of a query with them
+engine = create_engine(DATABASE_URL, hide_parameters=True, **options)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 

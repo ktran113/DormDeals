@@ -15,6 +15,7 @@ from PIL import Image
 from sqlalchemy import and_, or_, update
 
 import alerts
+import logs
 import mailer
 from database import SessionLocal
 from models import Job, Listing, ListingImage
@@ -31,7 +32,8 @@ log = logging.getLogger("jobs")
 
 def add_embed_job(db, listing_id):
     """Add the job to the caller's transaction."""
-    db.add(Job(kind=EMBED_LISTING, listing_id=listing_id))
+    db.add(Job(kind=EMBED_LISTING, listing_id=listing_id,
+               request_id=logs.request_id.get()))
 
 
 def failed_listings(db, listing_ids):
@@ -49,7 +51,7 @@ def claim():
         #a job that kills its worker every time must end up failed, not loop
         db.execute(update(Job)
                    .where(abandoned, Job.attempts >= MAX_ATTEMPTS)
-                   .values(status="failed", claim_token=None,
+                   .values(status="failed", claim_token=None, failed_at=now,
                            last_error="the worker stopped during the last attempt"))
         #SKIP LOCKED: two workers asking at once get different jobs, without waiting
         job = db.query(Job)\
@@ -88,7 +90,8 @@ def complete(job_id, listing_id, token, vector):
                    .values(embedding=vector, updated_at=Listing.updated_at))
         #same transaction: a searchable listing cannot lose its alerts
         if alerts.ENABLED:
-            db.add_all(Job(kind=SEND_ALERT, listing_id=listing_id, delivery_id=delivery_id)
+            db.add_all(Job(kind=SEND_ALERT, listing_id=listing_id, delivery_id=delivery_id,
+                           request_id=logs.request_id.get())
                        for delivery_id in alerts.record_matches(db, listing_id, vector))
         db.commit()
     return True
@@ -104,7 +107,8 @@ def fail(job_id, token, error, permanent=False):
         job.status = "failed" if give_up else "queued"
         job.run_after = datetime.utcnow() + BACKOFF * 2 ** (job.attempts - 1)
         job.claim_token = None
-        job.last_error = f"{type(error).__name__}: {error}"[:500]
+        job.failed_at = datetime.utcnow() if give_up else None
+        job.last_error = logs.describe(error)[:500]
         db.commit()
 
 
@@ -132,22 +136,33 @@ def run_once(encode, store):
     if claimed is None:
         return False
     job_id, listing_id, token = claimed
+    context = None
     try:
         with SessionLocal() as db:
-            job = db.query(Job.kind, Job.delivery_id).filter(Job.id == job_id).first()
+            job = db.query(Job.kind, Job.delivery_id, Job.request_id)\
+                .filter(Job.id == job_id).first()
         if job is None:  #its listing was deleted since the claim
             return True
-        kind, delivery_id = job
+        kind, delivery_id, request_id = job
+        #the lines below, and any job made here, belong to the request that posted
+        context = logs.request_id.set(request_id)
+        fields = {"job_id": job_id, "listing_id": listing_id, "kind": kind}
+        log.info("job started", extra=fields)
         if kind == EMBED_LISTING:
             _embed(job_id, listing_id, token, encode, store)
         elif kind == SEND_ALERT:
             _send(job_id, token, delivery_id)
         else:
             fail(job_id, token, ValueError(f"unknown kind {kind}"), permanent=True)
+            return True
+        log.info("job finished", extra=fields)
     except mailer.PermanentEmailError as error:
-        log.error("job %s: the email was refused", job_id)
+        log.error("the email was refused", extra={"job_id": job_id})
         fail(job_id, token, error, permanent=True)
     except Exception as error:
-        log.exception("job %s for listing %s failed", job_id, listing_id)
+        log.exception("job failed", extra={"job_id": job_id, "listing_id": listing_id})
         fail(job_id, token, error)
+    finally:
+        if context is not None:
+            logs.request_id.reset(context)
     return True

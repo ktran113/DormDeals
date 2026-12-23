@@ -872,6 +872,28 @@
         "summary": "Reports"
       }
     },
+    "/admin/status": {
+      "get": {
+        "description": "Health and use: this process's requests, the job queue and who is using it.",
+        "operationId": "status_admin_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Status"
+      }
+    },
     "/health": {
       "get": {
         "operationId": "health_health_get",
@@ -888,6 +910,25 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/health/queue": {
+      "get": {
+        "operationId": "queue_health_health_queue_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "Stuck or failing"
+          }
+        },
+        "summary": "Queue Health"
       }
     },
     "/listings": {

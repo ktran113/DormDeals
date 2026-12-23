@@ -15,6 +15,7 @@ worker** the same settings:
 export LISTINGS_ENABLED=1 ALERTS_ENABLED=1
 export PUBLIC_API_URL=http://localhost:8000    # where unsubscribe links point
 export PUBLIC_SITE_URL=http://localhost:5173   # web/, where listing links point
+export MAIL_TO_CONSOLE=1                       # print emails; local use only
 ```
 
 With `ALLOWED_ORIGINS=http://localhost:5173` on the API, run `web/`, save a

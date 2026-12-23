@@ -399,3 +399,12 @@ a { text-decoration: none; }
     .page-content     { padding: 18px; }
     .landing-footer   { flex-direction: column; gap: 10px; }
 }
+
+/* ===== PRIVACY PAGE ===== */
+.privacy    { max-width: 720px; margin: 0 auto; padding: 32px 24px 64px; }
+.privacy h2 { margin: 28px 0 8px; font-size: 1.1rem; }
+.privacy p, .privacy li { margin-bottom: 10px; color: var(--ink-2); line-height: 1.6; }
+.privacy ul { padding-left: 20px; }
+.privacy a  { color: var(--orange); font-weight: 700; }
+.page-footnote { margin-top: 24px; font-size: 0.82rem; }
+.page-footnote a { color: var(--ink-3); }

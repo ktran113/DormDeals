@@ -11,6 +11,7 @@ import { Login } from "./pages/Login";
 import { MyListings } from "./pages/MyListings";
 import { NewListing } from "./pages/NewListing";
 import { NotFound } from "./pages/NotFound";
+import { Privacy } from "./pages/Privacy";
 import { Search } from "./pages/Search";
 import { Verify } from "./pages/Verify";
 
@@ -36,6 +37,7 @@ export function App() {
         <Route path="listings/:id" element={listings(<ListingDetail />)} />
         <Route path="listings/:id/edit" element={verified(<EditListing />)} />
         <Route path="my-listings" element={listings(loggedIn(<MyListings />))} />
+        <Route path="privacy" element={<Privacy />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

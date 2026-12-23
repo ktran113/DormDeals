@@ -4,12 +4,14 @@ from fastapi.exceptions import RequestValidationError
 from typing import List, Optional, Union
 from contextlib import asynccontextmanager
 import anyio
+import logging
 import numpy as np
 import faiss
 import torch
 import os
 from pathlib import Path
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy.orm import defer
@@ -18,7 +20,9 @@ import accounts
 import admin
 import alerts
 import listings
+import logs
 import saved_searches
+import stats
 from auth import hash_password, verify_password, create_access_token
 from database import IS_POSTGRES, SessionLocal, init_db
 from models import User, Product
@@ -39,29 +43,35 @@ if LISTINGS_ENABLED and not IS_POSTGRES:
 #match alerts for saved searches. Off unless asked for, and they need listings
 alerts.check_settings()
 
+logs.setup()
+log = logging.getLogger("api")
+
 searcher = None
 
 @asynccontextmanager
 async def lifespan(app):
     global searcher
 
+    logs.setup()  #again: uvicorn may have set up its own logging since import
     init_db()
-    print("Database initialized!")
+    log.info("database ready")
 
     #load now so the first search doesn't pay for it
     load_model()
-    print("SigLIP model ready!")
+    log.info("model ready")
 
     if IS_POSTGRES:
         searcher = PgvectorSearcher(SessionLocal)
-        print("Searching with pgvector")
+        log.info("searching with pgvector")
     else:
-        print("Loading FAISS index...")
+        log.info("loading the FAISS index")
         searcher = FaissSearcher(
             faiss.read_index(str(DATA_DIR / "products_siglip.index")),
             np.load(str(DATA_DIR / "id_map_siglip.npy")))
-        print(f"FAISS index loaded ({searcher.count()} vectors)")
+        log.info("FAISS index loaded", extra={"vectors": searcher.count()})
     yield
+    #the app scaling to zero ends here, and the figures go with it
+    logs.log_summary()
 
 #the encoder and searcher are dependencies so tests can swap in fakes
 def get_searcher():
@@ -86,7 +96,11 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID"],
 )
+#added last, so it is outermost and times the whole request
+app.add_middleware(logs.RequestLog,
+                   summary_every=int(os.getenv("STATS_LOG_SECONDS", "300")))
 
 #One inference thread per request, parallelism across requests rather than
 #inside them. torch defaults to 4 intra-op threads on this box; combined with
@@ -132,6 +146,17 @@ def health(searcher = Depends(get_searcher)):
     return {"status": "ok", "indexed": searcher.count() if searcher else 0,
             "listings": LISTINGS_ENABLED, "alerts": alerts.ENABLED,
             "alerts_live": alerts.live()}
+
+if LISTINGS_ENABLED:
+    #for the daily check, so public and without details. Without listings there
+    #is no queue, and no such route
+    @app.get("/health/queue", responses={503: {"description": "Stuck or failing"}})
+    def queue_health(http: Request):
+        #public and several counts a call, so limited
+        ratelimit.take(f"queue:{ratelimit.client_ip(http)}", ratelimit.QUEUE_CHECKS)
+        found = stats.problems(stats.queue())
+        return JSONResponse({"status": "unhealthy" if found else "ok"},
+                            status_code=503 if found else 200)
 
 @app.post("/register", response_model=AuthResponse)
 def register(request: RegisterRequest):

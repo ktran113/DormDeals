@@ -156,7 +156,8 @@ console on the live site.
 - Checked at 360px width and by keyboard in desktop Chrome. **Not tried on a real
   phone**, in Safari or Firefox, or with a screen reader.
 - There is no admin screen; use `/docs` on the API.
-- No email is delivered yet, so verification needs the code from the server log.
+- No email is delivered yet. Locally, verification needs the code that the API
+  prints when it runs with `MAIL_TO_CONSOLE=1`.
 - Listing photos cannot be changed after posting.
 - A stolen 30-day token stays valid; logging out only forgets it in this browser.
 - The API address is written in `src/api/config.ts`. Vercel preview deployments
