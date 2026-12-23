@@ -178,8 +178,8 @@ def report(out):
         "similar item, which counts here as false.",
         "- The queries are the ones evaluate.py kept: listing graphics and near-duplicates "
         "of the indexed photo were removed.",
-        f"- {out['queries_without_vector']} queries were left out because their product "
-        "has no catalog vector.",
+        "- Queries left out because their product has no catalog vector: "
+        f"{out['queries_without_vector']}.",
     ]
     return "\n".join(lines) + "\n"
 
