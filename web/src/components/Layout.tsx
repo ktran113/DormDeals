@@ -82,6 +82,9 @@ export function Layout() {
       <main id="main" className="page">
         <Outlet />
       </main>
+      <footer className="site-footer">
+        <Link to="/privacy">Privacy</Link>
+      </footer>
     </>
   );
 }
