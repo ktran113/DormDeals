@@ -449,3 +449,17 @@ def test_live_only_when_email_is_really_delivered(client, monkeypatch):
 def test_the_threshold_is_the_measured_one():
     results = SRC.parent.parent / "results" / "alert_threshold.json"
     assert alerts.THRESHOLD == json.loads(results.read_text())["threshold"]
+
+
+def test_owner_account_deleted_during_matching(client, db, ada, bob, search, store):
+    search(bob[0])
+    post(client, ada[1])
+    claimed = jobs.claim()
+    with ThreadPoolExecutor(1) as pool:
+        with engine.begin() as deleting:
+            #as delete_account does: the user's row, then everything by cascade
+            deleting.execute(text("DELETE FROM users WHERE id = :id"), {"id": ada[0]})
+            future = pool.submit(jobs.complete, *claimed, pad([1, 0]).tobytes())
+            wait_for_blocked(1)
+        assert future.result(timeout=10) is False
+    assert db.query(AlertDelivery).count() == 0 and db.query(Job).count() == 0
