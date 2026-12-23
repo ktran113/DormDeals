@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy.orm import defer
 
+import accounts
 from auth import hash_password, verify_password, create_access_token
 from database import IS_POSTGRES, SessionLocal, init_db
 from models import User, Product
@@ -23,6 +24,12 @@ import uploads
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 FRONTEND_DIR = Path(__file__).parent.parent.parent / "frontend"
+
+#student listings and email verification. Off unless asked for, and they need
+#Postgres: the container's SQLite file is lost on every restart
+LISTINGS_ENABLED = os.getenv("LISTINGS_ENABLED") == "1"
+if LISTINGS_ENABLED and not IS_POSTGRES:
+    raise RuntimeError("LISTINGS_ENABLED=1 needs a Postgres DATABASE_URL.")
 
 searcher = None
 
@@ -230,6 +237,10 @@ async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
     embedding = await run_in_threadpool(encode, img)
     #no database connection is held until here
     return await run_in_threadpool(find_products, searcher, embedding, k)
+
+
+if LISTINGS_ENABLED:
+    app.include_router(accounts.router)
 
 
 #serve the frontend from the same origin as the API — dashboard.js uses a

@@ -13,6 +13,8 @@ if _test_url and not _test_url.split("?")[0].endswith("_test"):
 os.environ["DATABASE_URL"] = _test_url or f"sqlite:///{_db_dir.name}/test.db"
 os.environ["JWT_SECRET_KEY"] = "test-only-secret-not-used-anywhere-else"
 os.environ["HF_HUB_OFFLINE"] = "1"
+#listings need Postgres; set both ways so a .env cannot change what is tested
+os.environ["LISTINGS_ENABLED"] = "1" if _test_url else "0"
 
 import faiss  # noqa: E402
 import numpy as np  # noqa: E402
