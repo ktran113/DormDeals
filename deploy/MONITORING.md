@@ -95,13 +95,29 @@ deleted.
 | `JOB_FAILURE_LIMIT` | 3 | failed jobs in 24 hours |
 | `STATS_LOG_SECONDS` | 300 | how often a summary line may be written |
 
-## Deploying this
+## Merging and deploying
+
+The pull requests are stacked, each on the branch before it. Merge them in
+order, from the phase 1 pull request (#2) to this one. Before each merge, point
+it at `main`, and use a merge commit, not squash or rebase, so that the later
+branches still share history:
+
+```bash
+gh pr edit <number> --base main
+gh pr merge <number> --merge
+```
+
+**Redeploy the API right after merging** (`deploy/deploy.sh`,
+[AZURE.md](AZURE.md)). If Vercel deploys `main` by itself, `privacy.html` is
+published first, and until the API is redeployed it describes logging that the
+running server does not have.
 
 On Postgres, run `alembic upgrade head` (revision 0004) **before** the new API or
 worker starts. On today's SQLite deployment there is nothing to migrate.
 
-The privacy page describes this code. Deploy the API when you merge, so that the
-page is not ahead of the server.
+Both privacy pages say that accounts are lost on restart when there is no delete
+button. **If the live database moves to Postgres with listings still off, that
+is no longer true**: change the wording first.
 
 ## Backups
 
