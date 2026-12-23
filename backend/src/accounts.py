@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 from sqlalchemy import update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
 import mailer
@@ -21,7 +22,7 @@ import ratelimit
 from auth import get_current_user_id, verify_token
 from database import SessionLocal
 from fields import SafeStr
-from models import EmailToken, Listing, ListingImage, User, UserVerification
+from models import EmailToken, Listing, ListingImage, User, UserActivity, UserVerification
 
 UMD_DOMAINS = ("umd.edu", "terpmail.umd.edu")
 TOKEN_LIFETIME = timedelta(hours=24)
@@ -48,11 +49,26 @@ def umd_address(email):
     return f"{local}@{domain}"
 
 
+def record_visit(db, user_id):
+    """Note that the user was here, at most once a day, for the active-user count."""
+    now = datetime.utcnow()
+    row = insert(UserActivity).values(user_id=user_id, last_seen_at=now)
+    try:
+        db.execute(row.on_conflict_do_update(
+            index_elements=[UserActivity.user_id], set_={"last_seen_at": now},
+            where=UserActivity.last_seen_at < now - timedelta(days=1)))
+        db.commit()
+    except IntegrityError:  #the account was deleted a moment ago
+        db.rollback()
+
+
 def load_viewer(user_id):
     with SessionLocal() as db:
         row = db.query(User.email, UserVerification.user_id)\
             .outerjoin(UserVerification, UserVerification.user_id == User.id)\
             .filter(User.id == user_id).first()
+        if row:
+            record_visit(db, user_id)
     return Viewer(id=user_id, email=row[0], verified=row[1] is not None) if row else None
 
 
