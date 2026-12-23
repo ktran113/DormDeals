@@ -61,4 +61,4 @@ def test_listing_routes_are_absent_by_default(tmp_path):
                      DATABASE_URL=f"sqlite:///{tmp_path}/x.db", LISTINGS_ENABLED="")
     assert out.returncode == 0, out.stderr
     assert "/search" in out.stdout
-    assert "/verify" not in out.stdout and "/listings" not in out.stdout
+    assert all(x not in out.stdout for x in ("/verify", "/listings", "/admin", "/account"))

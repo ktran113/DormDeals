@@ -18,17 +18,20 @@ from fastapi.routing import APIRoute
 from fastapi.security import HTTPBearer
 from pydantic import (AfterValidator, BaseModel, ConfigDict, Field, StringConstraints,
                       model_validator)
-from sqlalchemy import tuple_
+from sqlalchemy import Float, tuple_
+from sqlalchemy.exc import IntegrityError
 
 import jobs
 import photos
+import ratelimit
 import uploads
 from accounts import Viewer, current_user, optional_user, verified_user
 from auth import get_current_user_id
 from database import SessionLocal
 from fields import STORABLE
 from models import (AREAS, CONDITIONS, MAX_DESCRIPTION, MAX_PHOTOS, MAX_PRICE_CENTS,
-                    MAX_TITLE, Listing, ListingImage, User, UserVerification)
+                    MAX_REASON, MAX_TITLE, Listing, ListingImage, Report, User,
+                    UserVerification)
 
 router = APIRouter()
 
@@ -50,7 +53,8 @@ class LoginFirst(APIRoute):
 
 
 def may_post(credentials):
-    verified_user(current_user(get_current_user_id(credentials)))
+    viewer = verified_user(current_user(get_current_user_id(credentials)))
+    ratelimit.take(f"post:{viewer.id}", ratelimit.POSTS)
 
 
 upload_router = APIRouter(route_class=LoginFirst)
@@ -99,6 +103,22 @@ class ListingPage(BaseModel):
     next_cursor: Optional[str]
 
 
+class ListingResult(BaseModel):
+    """A student listing in search results. No owner or contact details."""
+    id: int
+    title: str
+    price_cents: int
+    condition: str
+    area: str
+    photo: str
+    score: float
+
+
+class ReportRequest(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
+                                             max_length=MAX_REASON), STORABLE]
+
+
 class ListingUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -113,6 +133,22 @@ class ListingUpdate(BaseModel):
         if any(getattr(self, name) is None for name in self.model_fields_set):
             raise ValueError("fields cannot be null")
         return self
+
+
+def search_listings(vector, k):
+    """The k listings for sale whose cover photo is nearest to the vector."""
+    #<#> is the negative inner product, as in search.py
+    distance = Listing.embedding.op("<#>", return_type=Float)(vector)
+    with SessionLocal() as db:
+        rows = db.query(Listing, distance)\
+            .filter(Listing.status == "active", Listing.hidden.is_(False),
+                    Listing.embedding.is_not(None))\
+            .order_by(distance, Listing.id)\
+            .limit(k).all()
+        return [ListingResult(
+            id=x.id, title=x.title, price_cents=x.price_cents, condition=x.condition,
+            area=x.area, photo=f"/listings/{x.id}/photos/0", score=-float(d))
+            for x, d in rows]
 
 
 def to_out(db, listings, viewer):
@@ -302,6 +338,19 @@ def mark_sold(listing_id: ListingId, viewer: Viewer = Depends(verified_user)):
         listing.status = "sold"
         db.commit()
         return to_out(db, [listing], viewer)[0]
+
+
+@router.post("/listings/{listing_id}/report", status_code=204)
+def report(listing_id: ListingId, request: ReportRequest,
+           viewer: Viewer = Depends(verified_user)):
+    with SessionLocal() as db:
+        if visible(db, listing_id, viewer).owner_id == viewer.id:
+            raise HTTPException(400, "You cannot report your own listing.")
+        db.add(Report(listing_id=listing_id, reporter_id=viewer.id, reason=request.reason))
+        try:
+            db.commit()
+        except IntegrityError:  #the unique pair
+            raise HTTPException(409, "You have already reported this listing.")
 
 
 @router.delete("/listings/{listing_id}", status_code=204)

@@ -1,7 +1,7 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from typing import List, Optional
+from typing import List, Optional, Union
 from contextlib import asynccontextmanager
 import anyio
 import numpy as np
@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import defer
 
 import accounts
+import admin
 import listings
 from auth import hash_password, verify_password, create_access_token
 from database import IS_POSTGRES, SessionLocal, init_db
@@ -196,6 +197,13 @@ def login(request: LoginRequest, http: Request):
     finally:
         db.close()
 
+class GroupedResults(BaseModel):
+    listings: List[listings.ListingResult]  #for sale by students
+    catalog: List[ProductResult]  #Amazon reference items, not for sale here
+
+def limit_search(request: Request):
+    ratelimit.take(f"search:{ratelimit.client_ip(request)}", ratelimit.SEARCHES)
+
 def find_products(searcher, embedding, k):
     """The k nearest products as API results. Blocking, so run off the event loop."""
     ranked = searcher.search(embedding, k)
@@ -228,8 +236,10 @@ def find_products(searcher, embedding, k):
     finally:
         db.close()
 
-@app.post("/search", response_model=List[ProductResult])
+@app.post("/search", response_model=Union[List[ProductResult], GroupedResults],
+          dependencies=[Depends(limit_search)])
 async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
+                 grouped: bool = False,
                  encode = Depends(get_encoder), searcher = Depends(get_searcher)):
     #one byte past the limit is enough to know the file is too big
     contents = await file.read(uploads.MAX_UPLOAD_BYTES + 1)
@@ -240,13 +250,21 @@ async def search(file: UploadFile = File(...), k: int = Query(5, ge=1, le=50),
     # encoder inference is CPU-heavy; run it off the event loop so other requests aren't blocked
     embedding = await run_in_threadpool(encode, img)
     #no database connection is held until here
-    return await run_in_threadpool(find_products, searcher, embedding, k)
+    catalog = await run_in_threadpool(find_products, searcher, embedding, k)
+    #a bare list by default, which is what the current frontend reads
+    if not grouped:
+        return catalog
+    for_sale = []
+    if LISTINGS_ENABLED:
+        for_sale = await run_in_threadpool(listings.search_listings, embedding, k)
+    return GroupedResults(listings=for_sale, catalog=catalog)
 
 
 if LISTINGS_ENABLED:
     app.include_router(accounts.router)
     app.include_router(listings.router)
     app.include_router(listings.upload_router)
+    app.include_router(admin.router)
 
 
 #serve the frontend from the same origin as the API — dashboard.js uses a

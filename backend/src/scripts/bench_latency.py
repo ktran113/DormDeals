@@ -121,7 +121,8 @@ def bench_build(name, target, port, blob, levels, n_requests, warmup, env=None):
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", target, "--port", str(port), "--log-level", "warning"],
         cwd=str(SRC_DIR), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        env={**os.environ, **(env or {})},
+        #every request comes from one address, so the search limit must be off
+        env={**os.environ, "SEARCH_LIMIT": "0", **(env or {})},
     )
     try:
         wait_until_up(port, proc)

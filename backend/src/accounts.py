@@ -16,11 +16,12 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
 import mailer
+import photos
 import ratelimit
 from auth import get_current_user_id, verify_token
 from database import SessionLocal
 from fields import SafeStr
-from models import EmailToken, User, UserVerification
+from models import EmailToken, Listing, ListingImage, User, UserVerification
 
 UMD_DOMAINS = ("umd.edu", "terpmail.umd.edu")
 TOKEN_LIFETIME = timedelta(hours=24)
@@ -164,3 +165,21 @@ def confirm(request: ConfirmRequest, viewer: Viewer = Depends(current_user)):
         except IntegrityError:
             raise HTTPException(409, "That address already verifies another account.")
     return VerificationStatus(verified=True)
+
+
+@router.delete("/account", status_code=204)
+def delete_account(viewer: Viewer = Depends(current_user),
+                   store=Depends(photos.get_photo_store)):
+    """Removes the account, its listings and their photos. There is no undo."""
+    with SessionLocal() as db:
+        #locked, so no listing can be added between reading the keys and deleting
+        user = db.query(User).filter(User.id == viewer.id).with_for_update().first()
+        if user is None:
+            return
+        keys = [key for key, in db.query(ListingImage.key)
+                .join(Listing, Listing.id == ListingImage.listing_id)
+                .filter(Listing.owner_id == viewer.id)]
+        db.delete(user)  #the database removes everything that points at it
+        db.commit()
+    for key in keys:
+        store.delete(key)
